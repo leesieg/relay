@@ -1,0 +1,13 @@
+.DS_Store
+__pycache__/
+*.pyc
+.venv/
+.env*
+.relay/
+*.sqlite3*
+source-token
+service.lock
+bridge-*.lock
+*.pem
+*.key
+playwright-report/

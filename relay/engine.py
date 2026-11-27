@@ -1,0 +1,619 @@
+import hashlib
+import json
+import re
+import sqlite3
+import threading
+import time
+from contextlib import contextmanager
+from datetime import datetime, timedelta
+from pathlib import Path
+
+from . import actions, adapters
+
+BASE = {"user.message": 100, "user.answer": 100, "task.question": 85, "task.failed": 70,
+        "task.succeeded": 65, "task.progress": 20, "watch.hit": 80, "timer.fire": 80,
+        "calendar.change": 55, "mail.in": 40, "im.in": 40, "feed.item": 10}
+EXTERNAL = {"calendar.change", "mail.in", "im.in", "feed.item"}
+DEFAULTS = {"name": "Mori", "handle": "@mori", "theme": "ink", "quiet": True, "limit": 5,
+            "instructions": "", "disabled": []}
+NEEDS = ("approval", "blocked", "failed")
+
+
+def text(value, limit=4000):
+    if not isinstance(value, str) or not value.strip() or len(value) > limit:
+        raise ValueError(f"请输入 1–{limit} 个字符。")
+    return value.strip()
+
+
+def next_day(now, hour):
+    dt = datetime.fromtimestamp(now)
+    target = dt.replace(hour=hour, minute=0, second=0, microsecond=0)
+    return int((target if target > dt else target + timedelta(days=1)).timestamp())
+
+
+def terms(body):
+    # Default SQLite tokenizers do not segment unspaced Chinese. Index adjacent
+    # character pairs alongside Latin words, both on write and on query.
+    for word in re.findall(r"[\u3400-\u9fff]+|[a-z0-9_]+", body.casefold()):
+        if "\u3400" <= word[0] <= "\u9fff" and len(word)>1:
+            yield from (word[i:i+2] for i in range(len(word)-1))
+        else:
+            yield word
+
+
+class Engine:
+    def __init__(self, home, clock=time.time):
+        self.clock = clock
+        self.lock = threading.RLock()
+        self.home = Path(home)
+        self.home.mkdir(parents=True, exist_ok=True, mode=0o700)
+        self.db = sqlite3.connect(str(self.home / "relay.sqlite3"), check_same_thread=False)
+        self.db.row_factory = sqlite3.Row
+        self.db.executescript(Path(__file__).with_name("schema.sql").read_text())
+        with self.tx():
+            self.fts = bool(self.q("SELECT sqlite_compileoption_used('ENABLE_FTS5')").fetchone()[0])
+            if self.fts and not self.one("SELECT name FROM sqlite_master WHERE name='memory_search'"):
+                self.q("CREATE VIRTUAL TABLE memory_search USING fts5(ref UNINDEXED, body UNINDEXED, terms)")
+                for m in self.rows("SELECT * FROM memory"):
+                    self.index("note:"+str(m["id"]), m["body"])
+                for c in self.rows("SELECT * FROM chunks"):
+                    self.index("chat:"+str(c["first_event"]), c["summary"])
+            for k, v in DEFAULTS.items():
+                self.q("INSERT OR IGNORE INTO settings VALUES (?,?)", k, json.dumps(v))
+            if not self.one("SELECT id FROM follows WHERE kind='sweep'"):
+                for kind, title, due, cadence in (
+                    ("sweep", "整理收件箱", self.now + 7200, "2h"),
+                    ("dream", "整理记忆与反馈", next_day(self.now, 3), "daily"),
+                    ("digest", "每日简报", next_day(self.now, 8), "daily"),
+                ):
+                    self.follow(kind, title, due, cadence)
+            # A process may have died after dispatch but before recording its result.
+            # Never replay a possibly billable assignment without fresh consent.
+            for t in self.rows("SELECT * FROM tickets WHERE stage='working'"):
+                self.finish(t["id"], "服务在执行时中断，结果未知。检查成员记录后可手动重试。", False)
+
+    @property
+    def now(self):
+        return int(self.clock())
+
+    @contextmanager
+    def tx(self):
+        with self.lock, self.db:
+            yield
+
+    def q(self, sql, *args):
+        return self.db.execute(sql, args)
+
+    def one(self, sql, *args):
+        row = self.q(sql, *args).fetchone()
+        return dict(row) if row else None
+
+    def rows(self, sql, *args):
+        return [dict(r) for r in self.q(sql, *args)]
+
+    def get(self, key):
+        return json.loads(self.one("SELECT value FROM settings WHERE key=?", key)["value"])
+
+    def set(self, key, value):
+        self.q("UPDATE settings SET value=? WHERE key=?", json.dumps(value, ensure_ascii=False), key)
+
+    def index(self, ref, body):
+        if self.fts:
+            self.q("DELETE FROM memory_search WHERE ref=?",ref)
+            self.q("INSERT INTO memory_search VALUES(?,?,?)",ref,body," ".join(terms(body)))
+
+    def recall(self, query):
+        keywords=list(dict.fromkeys(terms(query)))[:32]
+        if self.fts and keywords:
+            expression=" OR ".join('"'+k+'"' for k in keywords)
+            return self.rows("SELECT ref,body FROM memory_search WHERE memory_search MATCH ? ORDER BY rank LIMIT 5",expression)
+        return self.rows("SELECT 'note:'||id ref, body FROM memory WHERE instr(lower(body),lower(?))>0 ORDER BY id DESC LIMIT 5",query)
+
+    def save_note(self, body, source, mid=None):
+        if mid is not None:
+            if not self.q("UPDATE memory SET body=?,created=? WHERE id=?",body,self.now,mid).rowcount:
+                raise ValueError("记忆不存在。")
+        else:
+            mid=self.q("INSERT INTO memory(body,created,source) VALUES(?,?,?)",body,self.now,source).lastrowid
+        self.index("note:"+str(mid),body)
+
+    def follow(self, kind, title, due, cadence=""):
+        return self.q("INSERT INTO follows(kind,title,due,cadence,created) VALUES(?,?,?,?,?)",
+                      kind, title, due, cadence, self.now).lastrowid
+
+    def event(self, kind, body, source, key, thread="chat", ticket=None, follow=None, due=None):
+        weight = BASE[kind] + (15 if ticket and kind != "task.progress" else 0)
+        if due and due > self.now:
+            weight += 25 if due - self.now < 7200 else 10 if due - self.now < 86400 else 0
+        rule = self.one("SELECT * FROM policies WHERE source=? AND kind=? AND mode='auto'", source, kind)
+        if rule:
+            weight += 30 if rule["choice"] == "more" else -40
+        weight = min(100, max(0, weight))
+        lane = "P0" if kind.startswith("user.") or weight >= 80 else "P1" if weight >= 50 else "P2" if weight >= 20 else "P3"
+        return self.q("""INSERT INTO inbox(kind,body,source,dedup,thread,ticket,follow,due,created,weight,lane,status,outcome)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,'pending','等整理')""", kind, body, source, key, thread, ticket, follow,
+                      due, self.now, weight, lane).lastrowid
+
+    def emit(self, eid, purpose, body, intent="send", reason="", active=False, must=False, ticket=None, promise=None):
+        if promise and not self.one("SELECT id FROM follows WHERE id=? AND status='active'", promise):
+            raise ValueError("承诺没有可用的跟进项。")
+        now = self.now
+        if active and not must and intent == "send":
+            if self.one("""SELECT o.id FROM outbox o JOIN inbox i ON i.id=o.event
+                WHERE o.body=? AND o.published IS NOT NULL AND i.thread=(SELECT thread FROM inbox WHERE id=?)""", body, eid):
+                intent, reason = "silent", "同一线索已告知相同内容"
+            elif self.get("quiet") and datetime.fromtimestamp(now).hour not in range(8, 22):
+                intent, reason = "digest", "安静时段，留到简报"
+            elif self.used(now - 3600) >= 3 or self.used(self.midnight()) >= self.get("limit"):
+                intent, reason = "digest", "已达到主动提醒上限"
+        if must:
+            intent = "send"
+        oid = self.q("""INSERT INTO outbox(event,ticket,promise,purpose,body,exit,reason,active,created,published)
+            VALUES(?,?,?,?,?,?,?,?,?,?)""", eid, ticket, promise, purpose, body, intent, reason, int(active),
+                     now, now if intent == "send" else None).lastrowid
+        outcome = {"send": "需要你" if purpose == "question" else "告诉了你", "silent": "没说", "digest": "进简报"}[intent]
+        self.q("UPDATE inbox SET outcome=?,reason=?,status='done' WHERE id=?", outcome, reason, eid)
+        return oid
+
+    def used(self, since):
+        return self.one("SELECT count(*) n FROM outbox WHERE active=1 AND exit='send' AND published>=?", since)["n"]
+
+    def midnight(self):
+        return int(datetime.fromtimestamp(self.now).replace(hour=0, minute=0, second=0, microsecond=0).timestamp())
+
+    def external(self, data):
+        kind = data.get("kind")
+        if kind not in EXTERNAL:
+            raise ValueError("事件类型仅支持邮件、日历、IM 或订阅通知。")
+        src, key, body = text(data.get("source"), 120), text(data.get("key"), 160), text(data.get("text"), 16000)
+        src = "source:" + src
+        if self.one("SELECT id FROM inbox WHERE source=? AND dedup=?", src, key):
+            return
+        thread = src + "/" + text(data.get("thread", key), 160)
+        due = data.get("due")
+        if due is not None and (type(due) is not int or not 0 < due < 4102444800):
+            raise ValueError("due 应为 Unix 秒。")
+        eid = self.event(kind, body, src, key, thread, due=due)
+        watches = [f for f in self.rows("SELECT * FROM follows WHERE kind='watch' AND status='active' AND due>?", self.now)
+                   if f["title"].casefold() in body.casefold()]
+        if watches:
+            self.q("UPDATE inbox SET status='done',outcome='自动处理',reason='命中已登记的关注项' WHERE id=?", eid)
+            w = self.event("watch.hit", body, "watch", str(eid), thread, follow=watches[0]["id"])
+            self.emit(w, "alert", f"关注命中「{watches[0]['title']}」\n{src[7:]}：{body}", active=True, must=True)
+            self.drain_thread(thread)
+        else:
+            e = self.one("SELECT * FROM inbox WHERE id=?", eid)
+            if e["lane"] == "P3":
+                self.process(e)
+            elif e["lane"] == "P0":
+                self.drain_thread(thread)
+
+    def process(self, e, batch=()):
+        rule = self.one("SELECT * FROM policies WHERE source=? AND kind=? AND mode!='off'", e["source"], e["kind"])
+        intent, reason = "digest", "没有必须马上处理的动作"
+        if rule:
+            self.q("UPDATE policies SET seen=seen+? WHERE id=?", len(batch)+1,rule["id"])
+            if rule["mode"] == "observe":
+                intent, reason = "silent", "规则在观察中，未主动打扰"
+            elif rule["choice"] == "more":
+                intent, reason = "send", "按你确认过的规则提醒"
+            else:
+                intent, reason = "silent", "按你确认过的规则静默"
+        elif e["lane"] == "P3" or e["kind"] == "task.progress":
+            intent, reason = "silent", "一般通知或进度，仅保留记录"
+        elif e["lane"] == "P0":
+            intent, reason = "send", "有临近的处理窗口"
+        body = "\n\n".join(r["body"] for r in (e,*batch))
+        oid=self.emit(e["id"], "alert", body, intent, reason, True, ticket=e["ticket"])
+        if e["lane"] == "P3" and not rule:
+            self.q("UPDATE inbox SET outcome='只记一下' WHERE id=?", e["id"])
+        if batch:
+            first=self.one("SELECT outcome,reason FROM inbox WHERE id=?",e["id"])
+            for other in batch:
+                self.q("INSERT INTO outbox_refs VALUES(?,?)",oid,other["id"])
+                self.q("UPDATE inbox SET status='done',outcome=?,reason=? WHERE id=?",first["outcome"],"同线索合并 · "+first["reason"],other["id"])
+
+    def drain_thread(self, thread):
+        batches={}
+        for e in self.rows("SELECT * FROM inbox WHERE thread=? AND status='pending' ORDER BY id", thread):
+            batches.setdefault((e["lane"],e["source"],e["kind"]),[]).append(e)
+        for group in batches.values():
+            self.process(group[0],group[1:])
+
+    def evaluate(self, eid, horizon, reason):
+        self.q("INSERT OR REPLACE INTO evals VALUES(?,?,?)", eid, horizon, reason)
+
+    def register(self, kind, title, due, cadence, eid):
+        if type(due) is not int or not self.now < due <= self.now + 366 * 86400:
+            raise ValueError("请选择未来一年内的时间。")
+        title = text(title, 300)
+        if kind not in ("reminder", "watch") or cadence not in ("", "daily") or kind == "watch" and cadence:
+            raise ValueError("无效的跟进方式。")
+        fid = self.follow(kind, title, due, cadence)
+        self.evaluate(eid, "H3", "持续跟进，已绑定真实截止时间")
+        at = datetime.fromtimestamp(due).strftime("%m月%d日 %H:%M")
+        body = (f"已登记关注「{title}」，到 {at} 截止。已接入的来信包含这个词时会告诉你。"
+                if kind == "watch" else f"已登记{'每日' if cadence else ''}提醒：{at}，{title}。")
+        self.emit(eid, "ack", body, promise=fid)
+
+    def prompt(self, task, context="", private=False):
+        recalled=self.recall(task)
+        if not recalled and private:
+            recalled=self.rows("SELECT 'note:'||id ref,body FROM memory ORDER BY id DESC LIMIT 3")
+        memo = "\n".join(f"[{r['ref']}] "+r["body"][:700] for r in recalled)
+        return ("你是 Relay 的文本成员。交付可供用户使用的正文，不执行外部动作，不承诺未来提醒。"
+                "\n用户指令：\n" + self.get("instructions")[:2000] + "\n相关上下文：\n" + context[:6000] + "\n本机检索片段：\n"+memo[:3000] +
+                "\n本次任务：\n" + task)
+
+    def delegate(self, eid, task, agent, parent=None, tid=None, context=""):
+        ready = adapters.available(agent) and agent not in self.get("disabled")
+        stage = "approval" if ready else "blocked"
+        prompt = self.prompt(task, context, private=agent == "local")
+        if tid:
+            self.q("UPDATE tickets SET title=?,stage=?,prompt=?,result='',ended=NULL WHERE id=?", task, stage, prompt, tid)
+        else:
+            tid = self.q("INSERT INTO tickets(title,agent,horizon,stage,prompt,created,parent) VALUES(?,?,'H2',?,?,?,?)",
+                         task, agent, stage, prompt, self.now, parent).lastrowid
+        msg = (f"交给 {adapters.NAMES[agent]} 处理「{task[:140]}」？只提交审批卡所列文本，可能消耗模型额度。"
+               if ready else f"{adapters.NAMES[agent]} 尚不可用，没有发出请求。{adapters.SETUP[agent]} 若已暂停，请先在团队中启用。")
+        e = self.event("task.question", msg, "team", f"request:{eid}:{tid}", f"T-{tid}", tid)
+        self.emit(e, "question", msg, must=True, ticket=tid)
+        self.q("UPDATE inbox SET status='done',outcome='已处理',ticket=? WHERE id=?", parent or tid, eid)
+        return tid
+
+    def chat(self, data, key):
+        body = text(data.get("text"), 12000)
+        tid = data.get("ticket")
+        source = "private-im" if data.get("origin")=="private-im" else "desktop"
+        eid = self.event("user.message", body, source, key, f"T-{tid}" if tid else "chat", ticket=self.ticket(tid)["id"] if tid else None)
+        self.evaluate(eid, "H0", "本机前台直接回答，不调用外部成员")
+        attachment=""
+        if data.get("attachment") is not None:
+            a=data["attachment"]
+            if not isinstance(a,dict):
+                raise ValueError("附件格式无效。")
+            name=text(a.get("name"),160)
+            content=a.get("body")
+            if not isinstance(content,str) or not content.strip() or len(content.encode())>32768 or "\x00" in content or any(c in name for c in "/\\\r\n"):
+                raise ValueError("只接受不超过 32 KB 的 UTF-8 纯文本文件。")
+            self.q("INSERT INTO attachments VALUES(?,?,?)",eid,name,content)
+            attachment=f"\n\n附件 {name}（原文）：\n"+content
+        if tid:
+            t = self.ticket(tid)
+            if t["agent"] == "action":
+                raise ValueError("对外动作的审批文本不能追加修改，请创建新的审批。")
+            if t["agent"] == "team":
+                raise ValueError("请在具体成员的任务中追加要求。")
+            self.evaluate(eid, "H2", "追加到同一个任务，不更改已经批准的输入")
+            if t["stage"] in ("queued", "working"):
+                self.q("INSERT INTO inputs(event,ticket,body) VALUES(?,?,?)", eid, tid, body+attachment)
+                self.emit(eid, "ack", f"已把补充记在 T-{tid}。本轮调用的内容不变，返回后会用同一任务准备下一轮。", ticket=tid)
+                return
+            self.close_questions(tid)
+            self.delegate(eid, body, t["agent"], t["parent"], tid, t["prompt"][-2800:] + "\n" + t["result"][-2800:])
+            if attachment:
+                self.q("UPDATE tickets SET prompt=prompt||? WHERE id=?",attachment,tid)
+            return
+        if "external_action" in data:
+            details = data["external_action"]
+            if not isinstance(details, dict):
+                raise ValueError("需要完整的动作参数。")
+            title,payload = actions.prepare(details)
+            tid = self.q("INSERT INTO tickets(title,agent,horizon,stage,prompt,created) VALUES(?,'action','H2','approval',?,?)",
+                         title,json.dumps(payload,ensure_ascii=False),self.now).lastrowid
+            self.evaluate(eid,"H2","对外动作需要一次性、参数绑定的授权")
+            self.q("UPDATE inbox SET ticket=?,outcome='已处理',status='done' WHERE id=?",tid,eid)
+            e=self.event("task.question",title,"channel",f"action:{tid}",f"T-{tid}",tid)
+            self.emit(e,"question",title+"。请核对完整内容后批准；批准前不会提交。",must=True,ticket=tid)
+            return
+        if "follow" in data:
+            f = data["follow"]
+            if not isinstance(f, dict):
+                raise ValueError("需要跟进条件。")
+            self.register(f.get("kind"), f.get("title"), f.get("due"), f.get("cadence", ""), eid)
+            return
+        match = re.fullmatch(r"(\d{1,5})\s*(秒|分钟|小时)后提醒我[：:,，\s]*(.+)", body, re.S)
+        clock = re.fullmatch(r"(今天|明天|每天)?\s*(\d{1,2})[:：](\d{2})\s*提醒我[：:,，\s]*(.+)", body, re.S)
+        if match:
+            n, unit, title = match.groups()
+            self.register("reminder", title, self.now + int(n) * {"秒": 1, "分钟": 60, "小时": 3600}[unit], "", eid)
+        elif clock:
+            day, hr, minute, title = clock.groups()
+            dt = datetime.fromtimestamp(self.now).replace(hour=int(hr), minute=int(minute), second=0, microsecond=0)
+            if day == "明天" or day != "今天" and dt.timestamp() <= self.now:
+                dt += timedelta(days=1)
+            self.register("reminder", title, int(dt.timestamp()), "daily" if day == "每天" else "", eid)
+        elif re.match(r"^(记住|记一下)[：:\s]", body):
+            note = text(re.split(r"[：:\s]", body, maxsplit=1)[1])
+            self.save_note(note,"对话")
+            self.emit(eid, "answer", "记下了：" + note)
+        elif re.match(r"^(查记忆|找记忆)[：:\s]", body):
+            self.evaluate(eid, "H1", "在前台预算内查询本机长期记忆")
+            term = re.split(r"[：:\s]", body, maxsplit=1)[1].strip()
+            rows = self.recall(term)
+            self.emit(eid, "answer", "\n".join(r["body"] for r in rows) or "没有找到包含这个词的记忆。")
+        elif body in ("我的日程", "今天有什么安排", "接下来有什么安排"):
+            self.evaluate(eid, "H1", "只需一次本机日程查询")
+            rows = self.rows("SELECT * FROM follows WHERE status='active' AND kind NOT IN ('dream','sweep') ORDER BY due LIMIT 12")
+            self.emit(eid, "answer", "\n".join(datetime.fromtimestamp(f["due"]).strftime("%m-%d %H:%M ") + f["title"] for f in rows) or "目前没有安排。")
+        elif re.match(r"^(提醒我|盯一下|盯着|关注[：:])", body):
+            self.emit(eid, "answer", "还没有登记。点「添加跟进」，选好时间或关注词后才会生效。")
+        elif body.strip("！!？?。") in ("你好", "在吗", "你能做什么", "帮助"):
+            self.emit(eid, "answer", f"我是{self.get('name')}。你可以说「10分钟后提醒我休息」或「记住：周报先写结论」。想找成员一起做，就告诉我具体任务。")
+        elif body.strip("？?。") in ("几点了", "现在几点", "今天几号"):
+            self.emit(eid, "answer", datetime.fromtimestamp(self.now).strftime("本机时间 %Y-%m-%d %H:%M"))
+        else:
+            aliases = {"dsh": "dsh", "devin": "devin", "gpt": "gpt", "grok": "grok", "claude": "cc", "cc": "cc", "local": "local"}
+            agents = list(dict.fromkeys(aliases[x.lower()] for x in re.findall(r"@(dsh|devin|gpt|grok|claude|cc|local)\b", body, re.I)))
+            explicit = bool(agents)
+            if not explicit:
+                preferred = "devin" if re.search(r"代码|仓库|bug|编程", body, re.I) else "grok" if re.search(r"舆情|新闻", body) else "dsh"
+                order = ("local", preferred, "gpt", "cc", "devin", "grok") if preferred=="dsh" else (preferred, "dsh", "local", "gpt")
+                agents = [next((a for a in order
+                                if adapters.available(a) and a not in self.get("disabled")), preferred)]
+            recent = self.rows("""SELECT i.body,coalesce(
+                (SELECT o.body FROM outbox o WHERE o.event=i.id AND o.purpose='answer' LIMIT 1),
+                (SELECT t.result FROM tickets t WHERE t.id=i.ticket AND t.stage='done')) answer
+                FROM inbox i WHERE i.kind='user.message' AND i.id<? AND i.created>=? ORDER BY i.id DESC LIMIT 3""", eid, self.now-1800)
+            context = "\n".join("用户："+r["body"][:700]+("\n助理："+r["answer"][:700] if r["answer"] else "") for r in reversed(recent))
+            if not explicit and agents==["local"] and len(body)<1500 and adapters.available("local"):
+                # Start one local inference; if it takes >30s transfer ownership, do not pay for a second call.
+                tid = self.q("INSERT INTO tickets(title,agent,horizon,stage,prompt,created,attempt) VALUES(?,'local','H1','queued',?,?,1)",
+                             body, self.prompt(body, context, private=True)+attachment, self.now).lastrowid
+                self.evaluate(eid, "H1", "本地模型限时处理；超过 30 秒保留当前执行转后台")
+                self.q("UPDATE inbox SET ticket=? WHERE id=?", tid, eid)
+                self.emit(eid, "ack", "正在本机处理，不会把内容发到云端。", ticket=tid)
+                return
+            self.evaluate(eid, "H2", "指定成员、多步任务或需要外部模型；先核对交接包")
+            parent = None
+            if len(agents) > 1:
+                parent = self.q("INSERT INTO tickets(title,agent,horizon,stage,prompt,created) VALUES(?,'team','H2','collecting','',?)", body, self.now).lastrowid
+            for a in agents:
+                tid=self.delegate(eid, body, a, parent, context=context)
+                if attachment:
+                    self.q("UPDATE tickets SET prompt=prompt||? WHERE id=?",attachment,tid)
+
+    def ticket(self, tid):
+        t = self.one("SELECT * FROM tickets WHERE id=?", tid)
+        if not t:
+            raise ValueError("找不到这个任务。")
+        return t
+
+    def close_questions(self, tid):
+        self.q("UPDATE inbox SET outcome='你已回答' WHERE ticket=? AND outcome='需要你'", tid)
+
+    def decide(self, tid, choice, key, review):
+        t = self.ticket(tid)
+        if t["stage"] not in NEEDS or choice not in ("approve", "reject", "retry"):
+            raise ValueError("这个决定已失效，请刷新。")
+        question = self.one("SELECT id FROM inbox WHERE ticket=? AND outcome='需要你' ORDER BY id DESC LIMIT 1", tid)
+        if not question or question["id"] != review:
+            raise ValueError("交接包已更新，请重新查看这次要提交的内容。")
+        msg = {"approve": "批准提交", "reject": "不再处理", "retry": "重新准备审批"}[choice] + f" T-{tid}"
+        eid = self.event("user.answer", msg, "desktop", key, f"T-{tid}", tid)
+        self.close_questions(tid)
+        if choice == "reject":
+            self.q("UPDATE tickets SET stage='cancelled',ended=? WHERE id=?", self.now, tid)
+            self.emit(eid, "answer", "已取消，没有再次发起调用。", ticket=tid)
+            self.collect(t["parent"])
+        elif choice == "retry" and t["stage"] != "approval":
+            if t["agent"] == "action":
+                raise ValueError("对外动作不能重放。请核查最终状态，如确需再次执行，请创建新的审批。")
+            self.delegate(eid, t["title"], t["agent"], t["parent"], tid)
+            self.q("UPDATE tickets SET prompt=? WHERE id=?",t["prompt"],tid)
+        elif choice == "approve" and t["stage"] == "approval":
+            if t["agent"] != "action" and (not adapters.available(t["agent"]) or t["agent"] in self.get("disabled")):
+                raise ValueError("成员不可用，请先检查团队配置。")
+            self.q("UPDATE tickets SET stage='queued',attempt=attempt+1 WHERE id=?", tid)
+            self.emit(eid, "ack", "已批准本次对外提交；提交结果会回到这个任务。" if t["agent"]=="action" else
+                      f"已排给 {adapters.NAMES[t['agent']]}，开始后最多等待 2 分钟；失败会带回原因。", ticket=tid)
+        else:
+            raise ValueError("请先查看新的审批卡。")
+
+    def claim(self):
+        with self.tx():
+            t = self.one("SELECT * FROM tickets WHERE stage='queued' ORDER BY id LIMIT 1")
+            if t:
+                if t["agent"] in self.get("disabled"):
+                    self.finish(t["id"], "成员已暂停，本次没有调用。", False)
+                    return None
+                self.q("UPDATE tickets SET stage='working' WHERE id=?", t["id"])
+                e = self.event("task.progress", "成员开始处理", "team", f"start:{t['id']}:{t['attempt']}", f"T-{t['id']}", t["id"])
+                self.emit(e, "ack", "成员开始处理", "silent", "进度已更新，不单独打扰", ticket=t["id"])
+            return t
+
+    def finish(self, tid, result, success):
+        t = self.ticket(tid)
+        self.q("UPDATE tickets SET stage=?,result=?,ended=? WHERE id=?", "done" if success else "failed", result, self.now, tid)
+        e = self.event("task.succeeded" if success else "task.failed", result, "team",
+                       f"finish:{tid}:{t['attempt']}", f"T-{tid}", tid)
+        self.emit(e, "result" if success else "question", result, "silent" if t["parent"] and success else "send",
+                  "交给主任务汇总" if t["parent"] and success else "用户托付的任务回报", active=success and t["horizon"]!="H1", must=not success, ticket=tid)
+        inputs = self.rows("SELECT * FROM inputs WHERE ticket=? AND applied=0 ORDER BY event", tid)
+        if inputs:
+            self.close_questions(tid)
+            self.q("UPDATE inputs SET applied=1 WHERE ticket=? AND applied=0", tid)
+            latest = inputs[-1]["event"]
+            self.delegate(latest, "续办："+self.one("SELECT body FROM inbox WHERE id=?",latest)["body"][:300], t["agent"], t["parent"], tid,
+                          t["prompt"][-2800:] + "\n上一轮回报：" + result[-2800:])
+            self.q("UPDATE tickets SET prompt=prompt||? WHERE id=?", "\n本轮追加：\n"+"\n".join(r["body"] for r in inputs),tid)
+            return
+        self.collect(t["parent"])
+
+    def collect(self, parent):
+        if not parent:
+            return
+        children = self.rows("SELECT * FROM tickets WHERE parent=? ORDER BY id", parent)
+        if any(t["stage"] not in ("done", "cancelled") for t in children):
+            return
+        result = "\n\n".join(f"{adapters.NAMES[t['agent']]}：\n" + (t["result"] if t["stage"] == "done" else "已取消") for t in children)
+        self.q("UPDATE tickets SET stage='done',result=?,ended=? WHERE id=?", result, self.now, parent)
+        e = self.event("task.succeeded", result, "team", f"collect:{parent}:{max(t['attempt'] for t in children)}:{self.q('SELECT max(id) FROM inbox').fetchone()[0]}", f"T-{parent}", parent)
+        self.emit(e, "result", result, active=True, ticket=parent)
+
+    def dream(self):
+        last = self.one("SELECT coalesce(max(last_event),0) n FROM chunks")["n"]
+        group = []
+        def save_chunk():
+            if group:
+                summary = "\n".join(r["body"][:240] for r in group[:5])
+                self.q("INSERT INTO chunks VALUES(?,?,?,?,?)", group[0]["id"], group[-1]["id"], group[0]["ticket"], summary, group[-1]["created"])
+                self.index("chat:"+str(group[0]["id"]),summary)
+        for row in self.rows("SELECT * FROM inbox WHERE kind LIKE 'user.%' AND id>? ORDER BY id", last):
+            if group and (row["ticket"] != group[0]["ticket"] or row["created"]-group[-1]["created"]>1800 or len(group)>=5):
+                save_chunk()
+                group = []
+            group.append(row)
+        save_chunk()
+        rows = self.rows("""SELECT source,kind,feedback,MAX(id) last FROM inbox WHERE learned=0
+            AND feedback!='' GROUP BY source,kind ORDER BY last""")
+        for r in rows:
+            self.q("""INSERT INTO policies(source,kind,choice) VALUES(?,?,?)
+                ON CONFLICT(source,kind) DO UPDATE SET choice=excluded.choice,mode='observe',seen=0""",
+                   r["source"], r["kind"], r["feedback"])
+            policy = self.one("SELECT id FROM policies WHERE source=? AND kind=?", r["source"], r["kind"])["id"]
+            action = "早点提醒" if r["feedback"] == "more" else "减少打扰"
+            self.q("""INSERT INTO ideas(title,reason,policy) VALUES(?,?,?)
+                ON CONFLICT(policy) DO UPDATE SET title=excluded.title,reason=excluded.reason,status='open'""",
+                   f"对 {r['source'].removeprefix('source:')} 的同类来信{action}", "根据你在收件箱里留下的反馈，已建立观察规则。", policy)
+        self.q("UPDATE inbox SET learned=1 WHERE learned=0 AND feedback!=''")
+        return len(rows)
+
+    def tick(self):
+        with self.tx():
+            for t in self.rows("SELECT * FROM tickets WHERE horizon='H1' AND stage IN ('working','queued') AND created<=?", self.now-30):
+                self.q("UPDATE tickets SET horizon='H2' WHERE id=?", t["id"])
+                e = self.event("task.progress", "短程预算已用完，原调用继续在后台运行", "team", f"promote:{t['id']}", f"T-{t['id']}", t["id"])
+                self.evaluate(e, "H2", "转交原调用及交接包，没有重复派单")
+                self.emit(e, "ack", "这件事花的时间比预期长，已转后台。你可以继续聊。", ticket=t["id"])
+            for f in self.rows("SELECT * FROM follows WHERE status='active' AND due<=? ORDER BY due,id", self.now):
+                k, fid = f["kind"], f["id"]
+                e = self.event("timer.fire", f["title"], "timer", f"{fid}:{f['due']}", f"F-{fid}", follow=fid)
+                if k in ("sweep", "digest"):
+                    for row in self.rows("SELECT DISTINCT thread FROM inbox WHERE status='pending'"):
+                        self.drain_thread(row["thread"])
+                if k == "digest":
+                    parts = self.rows("SELECT * FROM outbox WHERE exit='digest' AND digest IS NULL ORDER BY id")
+                    if parts and (not self.get("quiet") or datetime.fromtimestamp(self.now).hour in range(8, 22)):
+                        msg = "本次简报\n\n" + "\n\n".join(p["body"] for p in parts)
+                        oid = self.emit(e, "result", msg)
+                        self.q("UPDATE outbox SET digest=?,published=? WHERE exit='digest' AND digest IS NULL", oid, self.now)
+                        self.q("UPDATE inbox SET outcome='告诉了你',reason='已随简报发布' WHERE id IN (SELECT event FROM outbox WHERE digest=?)", oid)
+                        self.q("UPDATE inbox SET outcome='告诉了你',reason='已随简报发布' WHERE id IN (SELECT r.event FROM outbox_refs r JOIN outbox o ON o.id=r.outbox WHERE o.digest=?)",oid)
+                    else:
+                        self.emit(e, "ack", f["title"], "silent", "没有待发内容，或仍在安静时段")
+                elif k == "reminder":
+                    self.emit(e, "alert", "到时间了：" + f["title"], must=True)
+                else:
+                    why = f"处理了 {self.dream()} 组反馈" if k == "dream" else "关注已到期" if k == "watch" else "已整理积压事件"
+                    self.emit(e, "ack", f["title"], "silent", why)
+                if f["cadence"]:
+                    due = self.now + 7200 if f["cadence"] == "2h" else self.next_daily(f["due"])
+                    self.q("UPDATE follows SET due=? WHERE id=?", due, fid)
+                else:
+                    self.q("UPDATE follows SET status='ended' WHERE id=?", fid)
+            for e in self.rows("SELECT * FROM inbox WHERE status='pending' AND created<=? ORDER BY id", self.now - 120):
+                aged = min(100, BASE[e["kind"]] + ((self.now - e["created"]) // 3600) * 5)
+                if aged > e["weight"]:
+                    self.q("UPDATE inbox SET weight=?,lane=? WHERE id=?", aged, "P0" if aged >= 80 else "P1" if aged >= 50 else e["lane"], e["id"])
+                if e["lane"] in ("P0", "P1") or aged >= 50:
+                    self.drain_thread(e["thread"])
+
+    def next_daily(self, stamp):
+        dt = datetime.fromtimestamp(stamp)
+        target = datetime.fromtimestamp(self.now).replace(hour=dt.hour, minute=dt.minute, second=dt.second, microsecond=0)
+        return int((target if target.timestamp() > self.now else target + timedelta(days=1)).timestamp())
+
+    def command(self, action, d):
+        key = text(d.get("request_id"), 160)
+        with self.tx():
+            fingerprint = hashlib.sha256((action + json.dumps(d, sort_keys=True)).encode()).hexdigest()
+            seen = self.one("SELECT action FROM requests WHERE id=?", key)
+            if seen:
+                if seen["action"] != fingerprint:
+                    raise ValueError("请求编号已被另一项操作使用。")
+                return
+            self.q("INSERT INTO requests VALUES(?,?)", key, fingerprint)
+            if action == "chat":
+                self.chat(d, key)
+            elif action == "decision":
+                self.decide(d.get("id"), d.get("choice"), key, d.get("review"))
+            elif action == "settings":
+                for k in ("name", "handle", "theme", "quiet", "limit", "instructions"):
+                    if k not in d:
+                        continue
+                    v = d[k]
+                    valid = {"name": lambda: text(v, 16), "handle": lambda: bool(re.fullmatch(r"@[\w-]{1,24}", v)),
+                             "theme": lambda: v in ("ink", "amber", "moss", "cobalt", "clay"),
+                             "quiet": lambda: type(v) is bool, "limit": lambda: type(v) is int and 0 <= v <= 30,
+                             "instructions": lambda: isinstance(v, str) and len(v) <= 2000}
+                    if not valid[k]():
+                        raise ValueError("设置值无效。")
+                    self.set(k, v)
+            elif action == "agent":
+                a = d.get("agent")
+                if a not in adapters.NAMES or type(d.get("enabled")) is not bool:
+                    raise ValueError("成员设置无效。")
+                disabled = set(self.get("disabled"))
+                (disabled.discard if d["enabled"] else disabled.add)(a)
+                self.set("disabled", sorted(disabled))
+            elif action == "follow":
+                f = self.one("SELECT * FROM follows WHERE id=?", d.get("id"))
+                op = d.get("op")
+                if not f or f["kind"] in ("dream", "sweep") or f["status"] not in ("paused", "active") or op not in ("pause", "resume", "cancel"):
+                    raise ValueError("不能变更这项日程。")
+                due = f["due"]
+                if op == "resume" and due <= self.now:
+                    if not f["cadence"]:
+                        raise ValueError("已过截止时间，请新建跟进。")
+                    due = self.next_daily(due)
+                self.q("UPDATE follows SET status=?,due=? WHERE id=?", {"pause": "paused", "resume": "active", "cancel": "cancelled"}[op], due, f["id"])
+            elif action in ("feedback", "process"):
+                e = self.one("SELECT * FROM inbox WHERE id=?", d.get("id"))
+                if not e or e["kind"] not in EXTERNAL:
+                    raise ValueError("请选择一封外部来信。")
+                if action == "process":
+                    self.drain_thread(e["thread"])
+                elif d.get("choice") in ("more", "less"):
+                    self.q("UPDATE inbox SET feedback=?,learned=0 WHERE id=?", d["choice"], e["id"])
+                else:
+                    raise ValueError("反馈选项无效。")
+            elif action == "organize":
+                self.dream()
+            elif action == "idea":
+                i = self.one("SELECT * FROM ideas WHERE id=? AND status='open'", d.get("id"))
+                if not i or d.get("choice") not in ("accept", "dismiss"):
+                    raise ValueError("提议已处理。")
+                self.q("UPDATE ideas SET status=? WHERE id=?", d["choice"], i["id"])
+                self.q("UPDATE policies SET mode=? WHERE id=?", "auto" if d["choice"] == "accept" else "off", i["policy"])
+            elif action == "policy":
+                if d.get("mode") not in ("off", "observe", "auto"):
+                    raise ValueError("规则模式无效。")
+                self.q("UPDATE policies SET mode=? WHERE id=?", d["mode"], d.get("id"))
+            elif action == "memory":
+                body = text(d.get("body"))
+                self.save_note(body,"手动记录",d.get("id"))
+            else:
+                raise ValueError("不支持的操作。")
+
+    def displayed(self, ids):
+        if not isinstance(ids, list) or len(ids) > 500 or not all(type(i) is int for i in ids):
+            raise ValueError("无效回执。")
+        with self.tx():
+            self.db.executemany("UPDATE outbox SET displayed=? WHERE id=? AND exit='send' AND published IS NOT NULL AND displayed IS NULL",
+                                [(self.now, i) for i in ids])
+            self.db.executemany("UPDATE outbox SET displayed=? WHERE digest=? AND published IS NOT NULL AND displayed IS NULL",
+                                [(self.now, i) for i in ids])
+
+    def state(self):
+        with self.tx():
+            tickets = self.rows("SELECT * FROM tickets ORDER BY id")
+            for t in tickets:
+                if t["agent"]=="action":
+                    t["review_text"]=actions.display(json.loads(t["prompt"]))
+            return {"tickets":tickets, **{k: self.rows(f"SELECT * FROM {k} ORDER BY id") for k in ("follows", "inbox", "outbox", "memory", "policies", "ideas")},
+                    "evals": self.rows("SELECT * FROM evals ORDER BY event"), "chunks": self.rows("SELECT * FROM chunks ORDER BY last_event"),
+                    "refs": self.rows("SELECT * FROM outbox_refs"),
+                    "attachments": self.rows("SELECT event,name FROM attachments"),
+                    "settings": {k: self.get(k) for k in DEFAULTS}, "used": self.used(self.midnight()),
+                    "agents": {k: {"name": v, "ready": adapters.available(k), "setup": adapters.SETUP[k]} for k, v in adapters.NAMES.items()}}

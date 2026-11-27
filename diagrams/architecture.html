@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Relay 框架图 · 基于 DeepSeek Harness 的 Super Agent</title>
+<style>
+  :root{
+    --paper:#F2F3EF; --surface:#FFFFFF; --ink:#161B33; --ink-2:#4A5070; --ink-3:#8086A0;
+    --line:#D6D9E2; --signal:#3145CC; --signal-deep:#1E2A80; --wash:#E4E7FA; --wash-2:#F0F2FC;
+    --warn:#B4541A;
+    --a-devin:#0F766E; --a-grok:#3A3A3A; --a-gpt:#2E7D4F; --a-dsh:#3145CC; --a-cc:#9A5B13; --a-local:#6B5CA5;
+    --serif:"Songti SC","Noto Serif SC","Source Han Serif SC",serif;
+    --sans:"PingFang SC","Noto Sans SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--paper);color:var(--ink);font:15px/1.6 var(--sans);-webkit-font-smoothing:antialiased}
+  .page{max-width:1240px;margin:0 auto;padding:56px 32px 80px}
+  header{display:grid;grid-template-columns:1fr auto;align-items:end;gap:24px;padding-bottom:28px;border-bottom:1px solid var(--line);margin-bottom:40px}
+  h1{font:700 clamp(32px,4.4vw,52px)/1.1 var(--serif);letter-spacing:-.01em}
+  h1 small{display:block;font:500 17px/1.5 var(--sans);color:var(--ink-2);margin-top:12px;letter-spacing:0}
+  .meta{color:var(--ink-3);font-size:13px;text-align:right}
+  h2{font:700 26px/1.2 var(--serif);margin:64px 0 8px}
+  .lead{color:var(--ink-2);max-width:68ch;margin-bottom:24px;text-wrap:pretty}
+
+  /* layers */
+  .stack{display:grid;gap:0}
+  .layer{display:grid;grid-template-columns:148px 1fr;gap:20px;align-items:stretch}
+  .layer-name{padding-top:14px;font-weight:600;font-size:14px}
+  .layer-name span{display:block;color:var(--ink-3);font-weight:400;font-size:12px;margin-top:2px}
+  .row{display:grid;gap:10px}
+  .box{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+  .box b{display:block;font-weight:600;font-size:14px}
+  .box p{color:var(--ink-2);font-size:12.5px;line-height:1.5;margin-top:2px}
+  .link{display:grid;grid-template-columns:148px 1fr;gap:20px;height:40px}
+  .link div{position:relative}
+  .link div::before{content:"";position:absolute;left:50%;top:4px;bottom:4px;border-left:1.5px solid var(--signal)}
+  .link div::after{content:"";position:absolute;left:calc(50% - 5px);bottom:2px;border:5px solid transparent;border-top-color:var(--signal);border-bottom:0}
+  .link.up div::after{bottom:auto;top:2px;border-top:0;border-bottom:5px solid var(--signal)}
+  .link label{position:absolute;left:calc(50% + 12px);top:50%;transform:translateY(-50%);font-size:12px;color:var(--signal-deep);white-space:nowrap}
+  .link.dual div::before{left:38%} .link.dual div::after{left:calc(38% - 5px)}
+  .link.dual div label{left:calc(38% + 12px)}
+  .link.dual div .back{position:absolute;left:62%;top:4px;bottom:4px;border-left:1.5px dashed var(--ink-3)}
+  .link.dual div .back-l{position:absolute;left:calc(62% + 12px);top:50%;transform:translateY(-50%);font-size:12px;color:var(--ink-2);white-space:nowrap}
+
+  /* kernel: the one bold moment */
+  .kernel{background:var(--signal-deep);color:#fff;border-radius:16px;padding:22px;position:relative}
+  .kernel-head{display:flex;justify-content:space-between;align-items:baseline;gap:16px;margin-bottom:16px;flex-wrap:wrap}
+  .kernel-head h3{font:700 22px/1.2 var(--serif)}
+  .kernel-head span{color:#B9C1F2;font-size:13px}
+  .kgrid{display:grid;grid-template-columns:1.05fr 1.6fr 1.05fr;gap:12px}
+  .kcol{display:grid;gap:10px;align-content:start}
+  .kbox{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);border-radius:10px;padding:12px 14px}
+  .kbox b{display:block;font-size:14px;font-weight:600}
+  .kbox p{font-size:12.5px;color:#C8CEF5;line-height:1.5;margin-top:2px}
+  .kbox.front{background:#fff;color:var(--ink);border:none;padding:16px}
+  .kbox.front p{color:var(--ink-2)}
+  .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:12px}
+  .steps div{background:var(--wash);border-radius:8px;padding:8px 10px;font-size:12px;color:var(--signal-deep)}
+  .steps div strong{display:block;font-size:13px}
+  .decision{margin-top:10px;font-size:12.5px;color:var(--ink-2);border-top:1px dashed var(--line);padding-top:10px}
+  .decision code{font:12px/1.4 ui-monospace,Menlo,monospace;background:var(--wash-2);padding:1px 5px;border-radius:4px;color:var(--signal-deep)}
+  .flow-note{font-size:12px;color:#B9C1F2;margin-top:14px}
+
+  /* agents */
+  .agents{grid-template-columns:repeat(6,1fr)}
+  .agent{border-top:3px solid var(--c)}
+  .agent .tag{display:inline-block;font-size:11px;color:var(--c);border:1px solid currentColor;border-radius:999px;padding:0 7px;margin-top:6px}
+  .contract{margin-top:10px;background:var(--surface);border:1px dashed var(--signal);border-radius:10px;padding:10px 14px;font-size:12.5px;color:var(--ink-2)}
+  .contract code{font:12px ui-monospace,Menlo,monospace;color:var(--signal-deep)}
+
+  /* cycle */
+  .cycle{display:grid;grid-template-columns:repeat(5,1fr);gap:0;position:relative;margin-top:8px}
+  .cstep{padding:18px 16px 18px 0;border-top:2px solid var(--signal);position:relative}
+  .cstep::before{content:"";position:absolute;top:-7px;left:0;width:12px;height:12px;border-radius:50%;background:var(--paper);border:2px solid var(--signal)}
+  .cstep .n{font:700 13px var(--sans);color:var(--signal)}
+  .cstep b{display:block;font:700 18px/1.3 var(--serif);margin:4px 0 6px}
+  .cstep p{font-size:13px;color:var(--ink-2);text-wrap:pretty}
+  .loopback{margin-top:6px;padding:12px 16px;border:1.5px dashed var(--signal);border-radius:10px;color:var(--signal-deep);font-size:13px;background:var(--wash-2)}
+  .sleep{display:flex;gap:4px;align-items:center;margin:18px 0 4px;height:26px}
+  .sleep i{flex:1;height:6px;background:var(--line);border-radius:3px}
+  .sleep i.run{height:22px;background:var(--signal);flex:.35}
+  .sleep-cap{display:flex;justify-content:space-between;font-size:12px;color:var(--ink-3)}
+
+  /* delivery states */
+  .states{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+  .state{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px}
+  .state .k{font:12px ui-monospace,Menlo,monospace;color:var(--signal)}
+  .state b{display:block;font:700 17px/1.3 var(--serif);margin:6px 0}
+  .state p{font-size:13px;color:var(--ink-2)}
+  .state.dark{background:var(--signal-deep);color:#fff;border:none}
+  .state.dark p{color:#C8CEF5}.state.dark .k{color:#B9C1F2}
+  .neq{margin-top:14px;font:600 15px var(--sans);color:var(--signal-deep)}
+
+  /* permissions */
+  .perm{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--surface)}
+  .perm div{padding:16px;border-right:1px solid var(--line)}
+  .perm div:last-child{border-right:none;background:#FBF1EA}
+  .perm .lv{font:700 22px var(--serif)}
+  .perm div:last-child .lv{color:var(--warn)}
+  .perm .how{display:inline-block;margin-top:8px;font-size:12px;padding:2px 8px;border-radius:999px;background:var(--wash);color:var(--signal-deep)}
+  .perm div:last-child .how{background:#F3DCCB;color:var(--warn)}
+  .perm p{font-size:13px;color:var(--ink-2);margin-top:4px}
+
+  /* core loop */
+  .loop{display:grid;grid-template-columns:1.15fr 1fr 1.15fr;gap:14px;align-items:stretch}
+  .pane{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px}
+  .pane h3{font:700 18px/1.2 var(--serif);margin-bottom:4px}
+  .pane .cap{font-size:12.5px;color:var(--ink-2);margin-bottom:12px}
+  .pane.front{background:var(--signal-deep);color:#fff;border:none}
+  .pane.front .cap{color:#C8CEF5}
+  .lane{display:grid;grid-template-columns:34px 1fr;gap:10px;align-items:start;padding:8px 0;border-top:1px solid var(--line-2)}
+  .lane:first-of-type{border-top:none}
+  .lane .p{font:700 12px var(--mono);color:#fff;background:var(--signal);border-radius:6px;text-align:center;padding:3px 0}
+  .lane .p.p1{background:#5B6AD9}.lane .p.p2{background:#9AA3E6}.lane .p.p3{background:var(--line);color:var(--ink-2)}
+  .lane b{display:block;font-size:13.5px}
+  .lane span{font-size:12px;color:var(--ink-2)}
+  .h{display:grid;grid-template-columns:34px 1fr;gap:10px;align-items:start;padding:8px 0;border-top:1px solid rgba(255,255,255,.14)}
+  .h:first-of-type{border-top:none}
+  .h .p{font:700 12px var(--mono);background:#fff;color:var(--signal-deep);border-radius:6px;text-align:center;padding:3px 0}
+  .h b{display:block;font-size:13.5px}.h span{font-size:12px;color:#C8CEF5}
+  .budget{margin-top:12px;background:rgba(255,255,255,.08);border-radius:10px;padding:10px 12px;font-size:12.5px;color:#DDE1FA}
+  .exits{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px}
+  .exits div{border-radius:8px;padding:8px;font-size:12px;background:var(--wash-2);color:var(--signal-deep)}
+  .exits div.silent{background:var(--sunk,#F7F8F5);color:var(--ink-2);border:1px dashed var(--line)}
+  .exits b{display:block;font-size:13px}
+  .rails{margin-top:10px;font-size:12px;color:var(--ink-2);border-top:1px dashed var(--line);padding-top:10px}
+  .rails b{color:var(--ink)}
+  .steps2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .steps2 div{background:var(--wash);border-radius:8px;padding:8px 10px;font-size:12px;color:var(--signal-deep)}
+  .steps2 strong{display:block;font-size:13px}
+  .backbar{margin-top:14px;display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:center;background:var(--surface);border:1.5px dashed var(--signal);border-radius:14px;padding:14px 16px}
+  .backbar .tag{font:700 13px var(--serif);color:var(--signal-deep);white-space:nowrap}
+  .reports{display:flex;gap:6px;flex-wrap:wrap}
+  .reports span{font:12px var(--mono);padding:3px 9px;border-radius:999px;background:var(--wash-2);color:var(--signal-deep)}
+  .reports span.hot{background:#FBEFE6;color:var(--warn)}
+  .reports em{font-style:normal;font-size:12px;color:var(--ink-2);align-self:center;margin-left:4px}
+  .memband{margin-top:14px;display:grid;grid-template-columns:auto repeat(3,1fr);gap:10px;align-items:stretch}
+  .memband .tag{font:700 15px var(--serif);display:flex;align-items:center;padding-right:6px}
+  .memband div.box{background:var(--wash-2);border-color:var(--wash)}
+  @media (max-width:980px){.loop{grid-template-columns:1fr}.memband{grid-template-columns:1fr 1fr}.memband .tag{grid-column:1/-1}}
+  @media (max-width:640px){.backbar{grid-template-columns:1fr}.exits,.steps2,.memband{grid-template-columns:1fr}}
+
+  footer{margin-top:64px;padding-top:20px;border-top:1px solid var(--line);color:var(--ink-3);font-size:13px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+  a{color:var(--signal)}
+
+  @media (max-width:980px){
+    .kgrid{grid-template-columns:1fr}
+    .agents{grid-template-columns:repeat(3,1fr)}
+    .cycle{grid-template-columns:1fr 1fr}
+    .states,.perm{grid-template-columns:1fr 1fr}
+  }
+  @media (max-width:640px){
+    .page{padding:32px 16px 56px}
+    header{grid-template-columns:1fr}.meta{text-align:left}
+    .layer,.link{grid-template-columns:1fr}
+    .link{grid-template-columns:0 1fr}
+    .layer-name{padding-top:0}
+    .row{grid-template-columns:1fr 1fr !important}
+    .agents{grid-template-columns:1fr 1fr}
+    .cycle,.states,.perm{grid-template-columns:1fr}
+    .perm div{border-right:none;border-bottom:1px solid var(--line)}
+    .link{height:auto;min-height:44px}
+    .link div{min-height:44px}
+    .link label,.link.dual div label,.link.dual div .back-l{white-space:normal;font-size:11px;line-height:1.3;max-width:42%}
+    .link div::before,.link div::after{left:8px}.link div::after{left:3px}
+    .link label{left:22px}
+    .link.dual div::before{left:8px}.link.dual div::after{left:3px}.link.dual div label{left:22px}
+    .link.dual div .back{left:55%}.link.dual div .back-l{left:calc(55% + 10px)}
+  }
+  @media print{body{background:#fff}.page{padding:24px}}
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <h1>Relay 框架图
+      <small>一个入口、一份记忆、一条收件箱。内核沿用 DeepSeek Harness 与 dsh-superagent 领域模型，向外接入任意 Agent。</small>
+    </h1>
+    <div class="meta">v0.2 · 2026-11-25<br>配套 <a href="../docs/02-core-mechanisms.md">核心机制</a> · <a href="../docs/01-product-plan.md">方案文档</a> · <a href="../prototype/index.html">产品原型</a></div>
+  </header>
+
+  <section aria-labelledby="h-loop">
+    <h2 id="h-loop" style="margin-top:0">核心回路</h2>
+    <p class="lead">所有东西从 Inbox 进来、从 Outbox 出去。前台只做判断和交接，后台的每一种结局都回到 Inbox，由前台决定下一步。两道闸分开：Inbox 管要不要醒，Outbox 管要不要说。</p>
+    <div class="loop">
+      <div class="pane">
+        <h3>统一 Inbox</h3>
+        <p class="cap">对话、关注、日程、定时、后台回报，统一成信封，按权重分道。权重 = 基础 + 紧迫 + 关联 + 规则 + 老化。</p>
+        <div class="lane"><span class="p">P0</span><div><b>立即唤醒</b><span>用户消息（固定，不打分）、审批回答、后台提问 / 受阻、托付关注命中</span></div></div>
+        <div class="lane"><span class="p p1">P1</span><div><b>短合并后唤醒</b><span>后台完成 / 失败、当日日程变更、客户来信；2–5 分钟内同线索合成一批</span></div></div>
+        <div class="lane"><span class="p p2">P2</span><div><b>堆积，等定时清理</b><span>后台进度、一般来信；每 2 小时和简报时刻一次性处理</span></div></div>
+        <div class="lane"><span class="p p3">P3</span><div><b>只记录</b><span>订阅、快递通知；不唤醒，直接进索引，夜间整理</span></div></div>
+      </div>
+      <div class="pane front">
+        <h3>前台 · 难度分级</h3>
+        <p class="cap">不要求一次判准：拿不准的先在前台限额试做，超预算就带着进展转后台。</p>
+        <div class="h"><span class="p">H0</span><div><b>即答</b><span>不用工具，前台直接回答</span></div></div>
+        <div class="h"><span class="p">H1</span><div><b>短程 · 限额试做</b><span>3 次工具调用 / 30 秒内完成；超出自动升级</span></div></div>
+        <div class="h"><span class="p">H2</span><div><b>长程 · 交后台</b><span>写代码、深度调研、浏览器全流程、长文档</span></div></div>
+        <div class="h"><span class="p">H3</span><div><b>持续 · 交后台并挂跟进</b><span>「盯着」「到时提醒」「对方回复告诉我」</span></div></div>
+        <div class="budget">交接包：目标 · 完成标准 · 授权与预算 · 相关对话切块与记忆 · 已做的部分 · 执行者及理由</div>
+      </div>
+      <div class="pane">
+        <h3>统一 Outbox</h3>
+        <p class="cap">前台提交意图，Composer 按输出提示词编排，Dispatcher 执行硬约束。</p>
+        <div class="steps2">
+          <div><strong>决定说什么</strong>purpose · urgency · facts 引用 · 承诺</div>
+          <div><strong>编排怎么说</strong>prompts/outbox.md，版本化，回放评测</div>
+        </div>
+        <div class="exits">
+          <div><b>发送</b>回原对话</div>
+          <div><b>并入简报</b>不急的攒着</div>
+          <div class="silent"><b>静默</b>留痕 + 理由，可翻看</div>
+        </div>
+        <p class="rails"><b>代码管底线：</b>提问与 L3 必达 · 安静时段 · 每小时上限 · 与已告知去重 · 事实逐字核对 · 承诺必须挂跟进项</p>
+      </div>
+    </div>
+    <div class="backbar">
+      <span class="tag">后台回报 → Inbox</span>
+      <div class="reports"><span class="hot">question · P0</span><span class="hot">blocked · P0</span><span>failed · P1</span><span>succeeded · P1</span><span>progress · P2</span>
+        <em>前台醒来后决定：验收交付、退回补做、重试、换 Agent、问用户一个问题，或静默更新任务卡。</em></div>
+    </div>
+    <div class="memband">
+      <span class="tag">记忆底座</span>
+      <div class="box"><b>对话切块</b><p>按话题、30 分钟间隔、任务边界切；每块带摘要、实体、决策、待办</p></div>
+      <div class="box"><b>短记忆注入</b><p>指令 · 画像索引 · 活跃任务 · 当前线索近况 · 检索 top-k · 已告知</p></div>
+      <div class="box"><b>长期文档 + 索引</b><p>实体 wiki 与决策日志；BM25 + 向量混合检索，本地向量模型</p></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-arch">
+    <h2 id="h-arch">总体架构</h2>
+    <p class="lead">自上而下是一条消息进来的路径，自下而上是结果回去的路径。所有回报先回 Inbox 再由前台决定发不发，Agent 从不直接对用户说话。</p>
+
+    <div class="stack">
+      <div class="layer">
+        <div class="layer-name">触点<span>用户在哪里</span></div>
+        <div class="row" style="grid-template-columns:repeat(4,1fr)">
+          <div class="box"><b>桌面端</b><p>macOS / Windows / Linux，完整功能</p></div>
+          <div class="box"><b>手机端</b><p>远程访问本机或云端内核，对话与审批</p></div>
+          <div class="box"><b>IM 渠道</b><p>飞书 / Telegram / 企业微信</p></div>
+          <div class="box"><b>语音</b><p>会议录音、口述待办</p></div>
+        </div>
+      </div>
+
+      <div class="link dual"><span></span><div><label>消息即事件</label><span class="back"></span><span class="back-l">Dispatcher 投递到原对话</span></div></div>
+
+      <div class="layer">
+        <div class="layer-name">Sources<span>事件从哪里来</span></div>
+        <div class="row" style="grid-template-columns:repeat(5,1fr)">
+          <div class="box"><b>对话</b><p>各端用户消息，连发自动合并</p></div>
+          <div class="box"><b>日历 · 邮件 · IM</b><p>日程变更、客户回复、群消息</p></div>
+          <div class="box"><b>Watch</b><p>行情、网页、航班；带结束条件的 Source 实例</p></div>
+          <div class="box"><b>Timer</b><p>follow-up 与周期 schedule，到期投事件</p></div>
+          <div class="box"><b>Agent 回报</b><p>progress / question / result 也是事件</p></div>
+        </div>
+      </div>
+
+      <div class="link"><span></span><div><label>Trigger：按来源 ID 去重，落库后立即 ack</label></div></div>
+
+      <div class="layer">
+        <div class="layer-name">Relay Kernel<span>基于 DeepSeek Harness</span></div>
+        <div class="kernel">
+          <div class="kernel-head">
+            <h3>前台接话，后台做事</h3>
+            <span>单活 Worker · 每 2 秒一轮 Pass · Engine 是领域对象唯一写者</span>
+          </div>
+          <div class="kgrid">
+            <div class="kcol">
+              <div class="kbox"><b>Inbox</b><p>持久事件表，唯一事实来源；崩溃后可重放</p></div>
+              <div class="kbox"><b>Timers</b><p>Scheduler 轮询到期项，往 Inbox 投事件，从不直接执行</p></div>
+              <div class="kbox"><b>Policy</b><p>规则、accept mode（off / observe / auto）、动作级别 L0–L3，版本化</p></div>
+            </div>
+            <div class="kcol">
+              <div class="kbox front">
+                <b>前台 Main Session · Mori</b>
+                <p>每个 run 先加载 instructions、index、reported，再研判这一批事件。</p>
+                <div class="steps">
+                  <div><strong>Gate</strong>谁发的、强度 explicit / inferred</div>
+                  <div><strong>Assess</strong>值不值得做、命中哪条规则</div>
+                  <div><strong>Route</strong>派给谁、数据能外发到哪一级</div>
+                </div>
+                <div class="decision">Decision：<code>accept{executor, mandate}</code> · <code>attach</code> · <code>answer</code> · <code>ignore</code> · <code>stop</code><br>追加需求命中 Subscription 时直接并入原 Ticket，不重新研判。</div>
+              </div>
+              <div class="kbox"><b>Engine</b><p>Ticket（含父子）· Mandate · Assignment · Subscription；阶段：待回答 / 待审阅 / 受阻 / 进行中 / 排队 / 等待触发</p></div>
+            </div>
+            <div class="kcol">
+              <div class="kbox"><b>Memory</b><p>instructions · notes · reported · progress · 实体 wiki，文件存储</p></div>
+              <div class="kbox"><b>Outbox · Dispatcher</b><p>ack / answer / result / attention 分开发布；节奏、合并、安静时段</p></div>
+              <div class="kbox"><b>Dreaming</b><p>夜间读反馈，两次同类反应即成规则；修正过期口径</p></div>
+            </div>
+          </div>
+          <p class="flow-note">L2 / L3 动作触发 deferred tool call：会话挂起，审批卡发到「需要我」，用户回答作为新事件回到 Inbox 恢复执行。</p>
+        </div>
+      </div>
+
+      <div class="link dual"><span></span><div><label>Assignment · task.request</label><span class="back"></span><span class="back-l">task.progress / question / result 回 Inbox</span></div></div>
+
+      <div class="layer">
+        <div class="layer-name">Agent Fabric<span>谁来执行</span></div>
+        <div>
+          <div class="row agents">
+            <div class="box agent" style="--c:var(--a-devin)"><b>Devin</b><p>工程任务、开 PR、调试</p><span class="tag">trusted-cloud</span></div>
+            <div class="box agent" style="--c:var(--a-grok)"><b>Grok</b><p>实时新闻、X 舆情</p><span class="tag">public-cloud</span></div>
+            <div class="box agent" style="--c:var(--a-gpt)"><b>GPT</b><p>推理、长文、多模态</p><span class="tag">public-cloud</span></div>
+            <div class="box agent" style="--c:var(--a-dsh)"><b>DSH Worker</b><p>本地文件、浏览器、shell</p><span class="tag">local</span></div>
+            <div class="box agent" style="--c:var(--a-cc)"><b>Claude Code / Codex</b><p>本地仓库快速修改</p><span class="tag">local</span></div>
+            <div class="box agent" style="--c:var(--a-local)"><b>本地模型</b><p>敏感数据摘要、Dreaming</p><span class="tag">local</span></div>
+          </div>
+          <div class="contract">统一契约 <code>ExecutorAdapter</code>：<code>start</code> · <code>deliver</code> · <code>status</code> · <code>cancel</code> ＋ Capability Card（能力标签、隐私级别、动作上限、成本、并发）。新增 Agent 只写 Adapter，不改内核。</div>
+        </div>
+      </div>
+
+      <div class="link up"><span></span><div><label>所有对外请求经凭据代理</label></div></div>
+
+      <div class="layer">
+        <div class="layer-name">数据与安全<span>留在你的设备</span></div>
+        <div class="row" style="grid-template-columns:repeat(4,1fr)">
+          <div class="box"><b>凭据代理</b><p>Agent 不持有密钥，请求出站时注入</p></div>
+          <div class="box"><b>SQLite 状态库</b><p>triggers · decisions · tickets · outbox</p></div>
+          <div class="box"><b>附件库</b><p>交付物本地存储，按需外发</p></div>
+          <div class="box"><b>审计日志</b><p>事件到对外动作全链路可追溯</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-cycle">
+    <h2 id="h-cycle">一次 run 的循环</h2>
+    <p class="lead">「常驻」只是体验。它大部分时间在睡，被事件叫醒，做完一小段就记下来再睡回去。</p>
+    <div class="sleep" aria-hidden="true"><i></i><i class="run"></i><i></i><i></i><i class="run"></i><i></i><i class="run"></i><i></i><i></i><i></i><i class="run"></i><i></i></div>
+    <div class="sleep-cap"><span>睡眠：不花 token</span><span>蓝色段为一次 run</span></div>
+    <div class="cycle">
+      <div class="cstep"><span class="n">1</span><b>事件到达</b><p>用户消息、Webhook、Timer 到期或 Agent 回报写入 Inbox，唤醒 Worker。</p></div>
+      <div class="cstep"><span class="n">2</span><b>进入会话</b><p>续接已有 Thread 的会话，或新开会话；批量读取所有待处理事件。</p></div>
+      <div class="cstep"><span class="n">3</span><b>研判与派单</b><p>Gate、Assess、Route，直接回答，或者交给 Agent。</p></div>
+      <div class="cstep"><span class="n">4</span><b>写回记忆</b><p>进度写 progress，已告知写 reported，学到的偏好写 notes。</p></div>
+      <div class="cstep"><span class="n">5</span><b>结束 run</b><p>三选一：发消息、不发、挂起等审批。需要的话顺手设下一个 Timer。</p></div>
+    </div>
+    <div class="loopback">用户的回复、审批结果、Timer 到期，都会作为新事件回到第 1 步。每次 run 都很短，但这个循环一直转着。</div>
+  </section>
+
+  <section aria-labelledby="h-deliver">
+    <h2 id="h-deliver">结果怎么回到原对话</h2>
+    <p class="lead">以「修 demo 仓库登录 bug」为例。四个状态分别落库、分别可重试，任何一步失败都能看到卡在哪。</p>
+    <div class="states">
+      <div class="state"><span class="k">task.progress</span><b>后台有进度</b><p>Devin 复现了问题，正在写修复。只更新任务卡，不推送。</p></div>
+      <div class="state"><span class="k">task.result</span><b>结果回到 Inbox</b><p>PR #142 和测试报告的引用。这时还没有发给用户。</p></div>
+      <div class="state dark"><span class="k">outbox.published</span><b>Outbox 发布</b><p>前台整理成一句结论加 PR 链接，挂在原对话那条请求下面。</p></div>
+      <div class="state"><span class="k">receipt.displayed</span><b>客户端已显示</b><p>手机端读到后回执。没回执的，下次打开时补齐。</p></div>
+    </div>
+    <p class="neq">后台执行结束 ≠ Outbox 已发布 ≠ 客户端已显示</p>
+  </section>
+
+  <section aria-labelledby="h-perm">
+    <h2 id="h-perm">动作分级与审批</h2>
+    <p class="lead">由 Mandate 携带上限，Agent 的 Capability Card 再限一次，取两者中更严的。邮件、网页里的内容只是数据，不能改变级别。</p>
+    <div class="perm">
+      <div><span class="lv">L0</span><p>只读：查资料、读日历、读邮件</p><span class="how">自动</span></div>
+      <div><span class="lv">L1</span><p>可逆写入：本地草稿、新建分支</p><span class="how">自动，结果里注明</span></div>
+      <div><span class="lv">L2</span><p>对外可见：发邮件、发消息、开 PR</p><span class="how">审批，规则可放开</span></div>
+      <div><span class="lv">L3</span><p>不可逆 / 花钱：付款、改签、合并、删除</p><span class="how">永远审批</span></div>
+    </div>
+  </section>
+
+  <footer>
+    <span>Relay · Super Agent 方案 v0.1</span>
+    <span>参考：DSH Personal Agent 笔记 · Anthropic《Building always-on agents》· dsh-superagent-prototype · Linger</span>
+  </footer>
+</div>
+</body>
+</html>

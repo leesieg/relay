@@ -1,0 +1,6 @@
+{
+  "auto_update": false,
+  "subagents_enabled": false,
+  "permissions": {"deny": ["read", "edit", "write", "grep", "glob", "exec", "mcp__*", "web_fetch", "web_search"]},
+  "read_config_from": {"claude": false, "windsurf": false, "cursor": false, "cloud": false, "opencode": false, "zed": false}
+}
