@@ -34,7 +34,7 @@ function schedule() {
     }
   }
   const watches=D.follows.filter(f=>f.kind==='watch' && !hiddenTypes.has('关注') && f.created<endS && f.due>startS && f.status!=='cancelled');
-  const first=dates[0],last=dates[n-1], range=`${first.getFullYear()} 年 ${first.getMonth()+1} 月 ${first.getDate()} 日 – ${last.getMonth()+1} 月 ${last.getDate()} 日`;
+  const first=dates[0],last=dates[n-1], range=`${first.getFullYear()} 年 ${first.getMonth()+1} 月 ${first.getDate()} 日 – ${last.getFullYear()!==first.getFullYear()?last.getFullYear()+' 年 ':''}${last.getMonth()!==first.getMonth()?last.getMonth()+1+' 月 ':''}${last.getDate()} 日`;
   const mon=new Date(calDate.getFullYear(),calDate.getMonth(),1), count=new Date(calDate.getFullYear(),calDate.getMonth()+1,0).getDate();
   const mini='一二三四五六日'.split('').map(x=>`<span class="wd">${x}</span>`).join('')+'<span></span>'.repeat((mon.getDay()+6)%7)+Array.from({length:count},(_,i)=>{
     const d=daysAfter(mon,i);return `<button data-day="${+d}" class="${+d===+dayStart(now)?'current':d>=first&&d<=last?'sel':''}">${i+1}</button>`}).join('');
@@ -48,9 +48,9 @@ function schedule() {
         style="--c:${TYPES[e.type]};top:${e.s*44/60}px;height:${Math.max(20,(e.e-e.s)*44/60-2)}px;left:calc(${e.lane/e.lanes*100}% + 2px);width:calc(${100/e.lanes}% - 4px)" title="${esc(e.title)}"><b>${esc(e.title)}</b><span>${hm(new Date(e.orig*1000))}</span></button>`).join('')}
       ${today?`<div class="now-line" style="top:${minute(+now/1000)*44/60}px"><i></i></div>`:''}</div>`;
   };
-  return `<div class="cal-page"><div class="cal-bar">${menu()}<h1>日程</h1><button class="btn sm" data-cal="today">今天</button>
-    <button class="ib" data-cal="-1" aria-label="上一段日程">${ico('back')}</button><button class="ib" data-cal="1" aria-label="下一段日程">${ico('chev')}</button>
-    <span class="range">${range}</span><button class="btn sm space" data-open="newfollow">添加跟进</button><button class="btn sm mobile-tools" data-open="caltools">日历设置</button></div>
+  return `<div class="cal-page"><header class="cal-heading">${pageTitle('日程')}<button class="btn pri" data-open="newfollow">${ico('plus')}添加跟进</button></header>
+    <div class="cal-bar"><span class="range">${range}</span><div class="cal-nav"><button class="ib" data-cal="-1" aria-label="上一段日程">${ico('back')}</button><button class="btn sm" data-cal="today">今天</button><button class="ib" data-cal="1" aria-label="下一段日程">${ico('chev')}</button></div>
+    <button class="btn sm mobile-tools" data-open="caltools">日历设置</button></div>
     <div class="cal-wrap"><aside class="cal-side"><div class="mini-h">${calDate.getFullYear()} 年 ${calDate.getMonth()+1} 月</div><div class="mini-g">${mini}</div>${scheduleTools()}</aside>
     <section class="cal-main" aria-label="${n} 日视图"><div class="cal-head" style="${cols}"><div></div>${dates.map(d=>`<div class="cal-dh ${+d===+dayStart(now)?'today':''}"><span>周${wd(d)}</span><b>${d.getDate()}</b></div>`).join('')}</div>
     <div class="cal-allday" style="${cols}"><div class="lbl">关注</div><div class="cal-bars" style="height:${Math.max(32,watches.length*26+6)}px">${watches.map((f,i)=>{

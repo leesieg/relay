@@ -1,32 +1,38 @@
 'use strict';
 const $ = s=>document.querySelector(s);
-const esc = s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const NAV=[['chat','对话','chat'],['schedule','日程','cal'],['inbox','收件箱','tray'],['ideas','提议','ideas'],['team','团队','team'],['memory','记忆','memory']];
-const AG={dsh:['DS','#4F46E5','本机 CLI · DeepSeek','任务拆解与文本处理'],devin:['Dv','#0F766E','本机 CLI · Devin','工程分析与代码草案'],gpt:['G','#10A37F','OpenAI API','推理与写作'],grok:['Gk','#27272A','xAI API','信息分析与归纳'],cc:['CC','#C25E2E','本机 CLI · Anthropic','代码审阅与解释'],local:['L','#71717A','Ollama · 本机推理','不出设备的文本处理'],team:['R','#1E1E1C','Relay','汇总交付']};
-const STAGE={approval:'待批准',blocked:'待接入',queued:'排队中',working:'进行中',done:'已完成',failed:'需处理',cancelled:'已取消',collecting:'等待成员'};
-AG.action=['M','#1E1E1C','本机通道','一次性审批'];
+const AG={dsh:['dsh.png','#426BFF','DeepSeek Harness','任务拆解与文本处理'],devin:['devin.svg','#55738E','Devin CLI','工程分析与代码草案'],gpt:['openai.svg','#252525','OpenAI API','推理与写作'],grok:['grok.svg','#27272A','xAI API','检索与信息分析'],cc:['claude-code.svg','#BE664C','Anthropic CLI','代码审阅与解释'],local:['ollama.svg','#666560','Ollama','设备内文本推理'],team:[null,'#1E1E1C','Relay','汇总交付']};
+const STAGE={approval:'待批准',blocked:'待接入',queued:'排队中',working:'进行中',done:'已完成',no_answer:'未获得答复',failed:'需处理',cancelled:'已取消',collecting:'等待成员'};
+AG.action=[null,'#1E1E1C','本机通道','一次性审批'];
 const OUTCOME={'需要你':'need','告诉了你':'told','你已回答':'told','进简报':'digest','没说':'silent','只记一下':'log','自动处理':'auto','等整理':'wait'};
 const EXIT={send:'发送',digest:'并入简报',silent:'静默'};
 const byId=(table,id)=>D[table].find(r=>r.id===Number(id));
 const need=t=>['approval','blocked','failed'].includes(t.stage);
 const working=()=>D.tickets.filter(t=>['working','queued'].includes(t.stage));
-const tile=(a,lg=false)=>`<span class="tile ${lg?'lg':''}" style="--c:${AG[a][1]}">${AG[a][0]}</span>`;
+const tile=(a,lg=false)=>`<span class="tile${lg?' lg':''}" aria-hidden="true">${AG[a][0]?`<img src="/marks/${AG[a][0]}" alt="" width="24" height="24">`:ico(a==='action'?'tray':'team')}</span>`;
 const stamp=s=>new Date(s*1000).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false});
 const empty=s=>`<div class="empty">${s}</div>`;
-const menu=()=>`<button class="menu-btn menu-inline" data-menu aria-label="打开导航">${ico('menu')}</button>`;
+const menu=()=>`<button class="menu-btn menu-inline" data-menu aria-label="打开导航" aria-controls="side" aria-expanded="${side}">${ico('menu')}</button>`;
+const pageTitle=title=>`<div class="page-title">${menu()}<h1>${title}</h1></div>`;
+const blank=(icon,title,body,action='')=>`<div class="blank">${ico(icon)}<div><strong>${title}</strong><p>${body}</p>${action}</div></div>`;
 const S={persona:{name:'Mori',theme:'ink'}};
 let D, view=NAV.some(n=>n[0]===location.hash.slice(1))?location.hash.slice(1):'chat', draft='', replyTo=null, busy=false, modal=null, returnFocus=null;
-let attachment=null;
+let attachment=null,quoteTo=null,autoQuote=false,skipQuote=false,composing=false,deferredPaint=false;
 let group='external',filter='',memTab='rules',kernel=false,kTab='inbox',side=false,online=false,snapshot='',serial=0,minute=-1,search='',etag='';
 const pendingIds=new Map(), visibleIds=new Set();
+const chatVisible=()=>view==='chat'&&!document.hidden&&!modal&&!side&&!(kernel&&innerWidth<=860);
 const receiptObserver=new IntersectionObserver(entries=>{
-  for(const e of entries) if(e.isIntersecting && !document.hidden && !modal && view==='chat') visibleIds.add(+e.target.dataset.receipt);
+  for(const e of entries) if(e.isIntersecting && e.target.isConnected && chatVisible()) visibleIds.add(+e.target.dataset.receipt);
   flushReceipts();
 });
+function observeChat(){
+  receiptObserver.disconnect();
+  if(chatVisible())document.querySelectorAll('#scroll [data-receipt]').forEach(el=>receiptObserver.observe(el));
+}
 let receiptTimer;
 function flushReceipts(){
   clearTimeout(receiptTimer); receiptTimer=setTimeout(async()=>{
-    if(!D||document.hidden||modal||view!=='chat')return;
+    if(!D||!chatVisible())return;
     const ids=Array.from(visibleIds).slice(0,500);if(!ids.length)return;
     try{await api('displayed',{ids});ids.forEach(i=>visibleIds.delete(i))}catch{/* Retry on the next visible render. */}
   },250);
@@ -68,47 +74,37 @@ async function refresh(force=false){
 }
 function paintSide(){
   const node=$('#side');node.classList.toggle('open',side);
-  node.innerHTML=`<div class="brand">Relay <span>Super Agent</span></div>
+  node.innerHTML=`<div class="brand">Relay <span>Super Agent</span><button class="ib nav-close" data-close-nav aria-label="关闭导航">${ico('close')}</button></div>
     <button class="me" data-open="persona">${avatar(34)}<div><b>${esc(D.settings.name)}</b><span>${esc(D.settings.handle)}</span></div><span class="star">定制</span></button>
     <nav class="nav">${NAV.map(([k,l,i])=>{const n=k==='inbox'?D.tickets.filter(need).length:k==='ideas'?D.ideas.filter(i=>i.status==='open').length:0;
       return `<button data-nav="${k}" ${k===view?'aria-current="page"':''}>${ico(i)}${l}${n?`<span class="count ${k==='inbox'?'hot':''}">${n}</span>`:''}</button>`}).join('')}</nav>
     <div class="grow"></div><button class="kswitch" data-kernel role="switch" aria-checked="${kernel}"><div><b>内核视图</b><span>查看事件、决定和送达记录</span></div><span class="switch"></span></button>
     <div class="foot ${online?'':'off'}"><i></i>${online?'本机内核在线':'连接已断开'} · 私人工作区</div>`;
+  $('#navShade').hidden=!side;$('#main').inert=side;$('#kernel').inert=side;
+  $('#main [data-menu]')?.setAttribute('aria-expanded',String(side));
+}
+function toggleNav(open){
+  side=open;paintSide();observeChat();
+  (open?$('#side [aria-current="page"]'):$('#main [data-menu]'))?.focus();
 }
 function statusLine(){
   const n=D.tickets.filter(need).length,w=working();
   return `<button class="status" data-open="activity"><span class="nm">${esc(D.settings.name)}</span><span class="txt">${busy?'正在接办':n?`${n} 件事在等你拍板`:w.length?`${w.length} 件事正在处理`:'在打盹，有事会醒'}</span>${ico('chev')}</button>`;
 }
 function chat(){
-  const messages=[...D.inbox.filter(e=>e.kind.startsWith('user.')).map(e=>({user:true,body:e.body,time:e.created,order:e.id,sub:0})),
-    ...D.outbox.filter(o=>o.exit==='send'&&o.published).map(o=>({...o,time:o.published,order:o.event,sub:o.id}))].sort((a,b)=>a.time-b.time||a.order-b.order||a.sub-b.sub);
-  let prev=0;
-  const stream=messages.map(m=>{
-    const divider=m.time-prev>1200?`<div class="divider">${stamp(m.time)}</div>`:'';prev=m.time;
-    if(m.user){const file=D.attachments.find(a=>a.event===m.order);return divider+`<div class="msg user">${file?`<span class="tag">附件 · ${esc(file.name)}</span>`:''}<div class="bubble">${esc(m.body)}</div></div>`}
-    const t=m.ticket&&byId('tickets',m.ticket),e=byId('inbox',m.event);
-    const approval=e.outcome==='需要你'&&t&&need(t);
-    return divider+`<div class="grp"><div class="av">${avatar(28)}</div><div class="msgs"><div class="msg ${m.active?'proactive':''}" ${!m.displayed?`data-receipt="${m.id}"`:''}>
-      ${m.purpose==='result'&&t?`<span class="kick">${esc(D.agents[t.agent]?.name||(t.agent==='action'?'本机通道':'团队'))} · 任务回报</span>`:''}
-      <div class="bubble">${esc(m.body)}</div>
-      ${t?`<button class="hand" data-ticket="${t.id}">${tile(t.agent)}${approval?'查看并决定':STAGE[t.stage]} <span class="tid">T-${t.id}</span>${ico('chev')}</button>`:''}
-      ${m.promise?`<button class="hand" data-follow="${m.promise}">${ico('cal')} 查看已登记的跟进</button>`:''}
-      <div class="meta"><span>${m.displayed?'客户端已显示':'已发布'}</span><button data-event="${m.event}">为什么收到这条</button></div>
-    </div></div></div>`;
-  }).join('');
+  const stream=conversationHTML(),binding=replyBinding();
   const hero=`<div class="welcome"><div class="date">${new Date().toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'long'})}</div>
     <h1>有什么事，交给我。</h1><p>记住偏好，到点提醒，或找一位成员一起做。</p><div class="start">
     <button class="btn" data-open="newfollow">${ico('clock')} 添加跟进</button><button class="btn" data-open="memory">${ico('memory')} 记住一件事</button><button class="btn" data-nav="team">${ico('team')} 看看团队</button></div></div>`;
   return `<header class="head">${menu()}<button data-open="persona" aria-label="定制助理">${avatar(54,true)}</button>${statusLine()}</header>
     <div class="scroll" id="scroll"><div class="col chat-col">${stream||hero}</div></div><div class="compose"><div class="col">
-    ${replyTo?`<div class="chips"><button class="chip" data-unreply>续办 T-${replyTo} · 取消</button></div>`:
-    `<div class="chips"><button class="chip" data-fill="我的日程">我的日程</button><button class="chip" data-open="newfollow">添加跟进</button><button class="chip" data-fill="记住：">记住偏好</button><button class="chip" data-open="action">对外办理</button></div>`}
+    <div class="chips" id="replyBinding" ${binding?'':'hidden'}><button type="button" class="chip" data-unreply>${esc(binding)} · 取消引用</button></div>
     ${attachment?`<div class="chips"><button class="chip" data-detach>附件 · ${esc(attachment.name)} ×</button></div>`:''}
-    <form id="chatForm" class="box"><input id="attachFile" type="file" hidden><button class="ib" type="button" data-attach aria-label="附加文本文件" title="附加文本文件，最多 32 KB">${ico('plus')}</button><div class="mention"><button class="ib" type="button" data-open="mention" aria-label="指定成员">${ico('at')}</button></div>
-    <textarea id="input" rows="1" maxlength="12000" aria-label="消息" placeholder="跟 ${esc(D.settings.name)} 说件事，或者直接交办任务…">${esc(draft)}</textarea>
+    <form id="chatForm" class="box"><input id="attachFile" type="file" hidden><button class="ib" type="button" data-open="chattools" aria-label="附件与更多操作" title="附件与更多操作">${ico('plus')}</button>
+    <textarea id="input" rows="1" maxlength="12000" aria-label="消息" placeholder="发消息给 ${esc(D.settings.name)}…">${esc(draft)}</textarea>
     <button class="ib send" id="send" aria-label="发送" ${!draft.trim()||busy?'disabled':''}>${ico('up')}</button></form></div></div>`;
 }
-function page(title,sub,body){return `<div class="page"><div class="col">${menu()}<h1>${title}</h1><p class="sub">${sub}</p>${body}</div></div>`}
+function page(title,sub,body){return `<div class="page"><div class="col">${pageTitle(title)}<p class="sub">${sub}</p>${body}</div></div>`}
 function ticketBtn(t){return `<button class="act flat-item" data-ticket="${t.id}">${tile(t.agent)}<div class="t"><b>${esc(t.title)}</b><div class="d">T-${t.id} · ${STAGE[t.stage]}</div></div>${ico('chev')}</button>`}
 function inbox(){
   const all=D.inbox.slice().reverse(),ext=all.filter(e=>!e.kind.startsWith('user.')&&!e.kind.startsWith('task.')&&e.kind!=='timer.fire');
@@ -118,38 +114,43 @@ function inbox(){
     const row={...e,more:0};if(e.kind==='task.progress')seen.set(e.ticket,row);reports.push(row);
   }
   const list=group==='external'?ext:reports,choices=[...new Set(list.map(e=>e.outcome))],today=ext.filter(e=>e.created*1000>=+dayStart(new Date()));
+  if(filter&&!choices.includes(filter))filter='';
   return page('收件箱',`${esc(D.settings.name)} 收到的每件事，以及它是怎么处理的。不同意就点一下。`,
-    `<div class="sumline">今天收到 <b>${today.length}</b> 件 · 告诉了你 ${today.filter(e=>e.outcome==='告诉了你').length} 件 · 进简报 ${today.filter(e=>e.outcome==='进简报').length} 件 · <button data-open="prefs">主动打扰 ${D.used} / ${D.settings.limit} ${ico('chev')}</button></div>
-     <div class="tabs"><button data-group="external" aria-selected="${group==='external'}">外部来信 · ${ext.length}</button><button data-group="reports" aria-selected="${group==='reports'}">成员回报 · ${reports.length}</button></div>
-     <div class="filters">${['',...choices].map(k=>`<button data-filter="${k}" aria-pressed="${filter===k}">${k||'全部'}</button>`).join('')}</div><div class="list">
+    `<div class="inbox-tools"><div class="tabs"><button data-group="external" aria-pressed="${group==='external'}">外部来信 · ${ext.length}</button><button data-group="reports" aria-pressed="${group==='reports'}">成员回报 · ${reports.length}</button></div>
+     <button class="text-link" data-open="prefs">主动打扰 ${D.used} / ${D.settings.limit} ${ico('chev')}</button></div>
+     ${today.length&&group==='external'?`<p class="inbox-summary">今天收到 ${today.length} 件，${today.filter(e=>e.outcome==='告诉了你').length} 件已通知，${today.filter(e=>e.outcome==='进简报').length} 件进简报。</p>`:''}
+     ${choices.length?`<div class="filters">${['',...choices].map(k=>`<button data-filter="${k}" aria-pressed="${filter===k}">${esc(k||'全部')}</button>`).join('')}</div>`:''}<div class="list">
      ${list.filter(e=>!filter||e.outcome===filter).map(e=>`<div class="ibx"><span class="src">${ico(e.ticket?'team':'tray')}</span><div><button class="ibx-t flat-item" data-event="${e.id}">${esc(e.body.slice(0,180))}</button>
      <div class="ibx-m">${esc(e.source.replace(/^source:/,''))} · ${stamp(e.created)} ${e.more?`· 合并 ${e.more} 条较早进度`:''}</div>
      <div class="ibx-r"><span class="oc ${OUTCOME[e.outcome]||''}">${esc(e.outcome)}</span>${esc(e.reason)}</div></div><div class="ibx-a">
      ${e.ticket?`<button class="btn sm" data-ticket="${e.ticket}">${e.outcome==='需要你'?'查看并决定':'来龙去脉'}</button>`:e.source.startsWith('source:')?e.status==='pending'?`<button class="btn sm" data-process="${e.id}">现在整理</button>`:
      `<button class="btn sm" data-fb="${e.id}" data-choice="${e.outcome==='告诉了你'?'less':'more'}">${e.feedback?'已记录反馈':e.outcome==='告诉了你'?'少打扰我':'该告诉我'}</button>`:''}</div></div>`).join('')||
-     empty(group==='external'?'还没有来信。接入邮件、日历或 IM 后，它们会出现在这里。':'还没有成员回报。交办任务后，可以在这里追踪。')}</div>
-     <p class="note"><button class="btn sm" data-open="sources">如何接入事件源</button></p>`);
+     (group==='external'?blank('tray','还没有外部来信','接入邮件、日历或 IM 后，可以在这里查看原文，以及 Mori 决定要不要通知你的原因。','<button class="text-link" data-open="sources">接入事件源 '+ico('chev')+'</button>'):
+       blank('team','还没有成员回报','交办后，成员的进展和结果会按任务归到这里。','<button class="text-link" data-nav="team">查看团队 '+ico('chev')+'</button>'))}</div>
+     ${group==='external'&&ext.length?'<p class="note"><button class="btn sm" data-open="sources">如何接入事件源</button></p>':''}`);
 }
 function ideas(){
   return page('提议','根据你的实际反馈提出，不会替你擅自开启自动提醒。',D.ideas.length?`<div class="ideas">${D.ideas.slice().reverse().map(i=>`<div class="idea ${i.status!=='open'?'taken':''}"><span class="from">来自收件箱反馈</span><b>${esc(i.title)}</b><p>${esc(i.reason)}</p>
     ${i.status==='open'?`<div class="actions"><button class="btn pri sm" data-idea="${i.id}" data-choice="accept">启用规则</button><button class="btn sm" data-idea="${i.id}" data-choice="dismiss">不用</button></div>`:`<span>${i.status==='accept'?'已采纳':'已忽略'}</span>`}</div>`).join('')}</div>`:
-    `<div class="list">${empty('目前没有提议。在收件箱点「该告诉我」或「少打扰我」，夜间整理后会在这里提出规则。')}</div>`);
+    `<div class="list">${blank('ideas','还没有待讨论的提议','在收件箱告诉 Mori 哪些事值得打扰你。有了反馈，它才会在这里提出规则。','<button class="text-link" data-nav="inbox">去收件箱 '+ico('chev')+'</button>')}</div>`);
 }
 function team(){
-  return page('团队',`不指定成员时，${esc(D.settings.name)} 会按任务选择；可以用多个 @ 邀请成员分别作答。`,
-    `<div class="team"><div class="lead">${avatar(52,true)}<div><b>${esc(D.settings.name)} · 主助理</b><p>本机负责记忆、提醒和派单。成员只拿到你确认提交的文本，不会自动发信、下单或合并代码。</p></div></div>
-    ${Object.entries(D.agents).map(([k,a])=>{const tasks=D.tickets.filter(t=>t.agent===k),off=D.settings.disabled.includes(k);
-      return `<div class="mate"><div class="top">${tile(k,true)}<div><b>${esc(a.name)}</b><span>${AG[k][2]}</span></div><button role="switch" aria-label="启用 ${esc(a.name)}" aria-checked="${!off}" class="switch space" data-agent="${k}"></button></div>
-      <div class="now">${off?'已暂停':!a.ready?'未配置':tasks.some(t=>t.stage==='working')?'正在处理任务':'已检测到配置 · 按需调用'}</div><p class="muted">${AG[k][3]}</p>
-      <div class="nums"><div><b>${tasks.length}</b>任务</div><div><b>${tasks.filter(t=>t.stage==='done').length}</b>完成</div><div><b>${tasks.filter(need).length}</b>等你</div></div>
-      <button class="btn sm" data-member="${k}">${a.ready?'成员详情':'接入说明'}</button></div>`}).join('')}</div>`);
+  const agents=Object.entries(D.agents),name=esc(D.settings.name);
+  return page('团队',`交代给 ${name}，或在对话里 @ 一位成员。`,
+    `<section class="lead">${avatar(52,true)}<div><b>${name} <span>主助理</span></b><p>在本机记住约定、安排提醒和派单。交给外部成员的内容，由你批准。</p></div></section>
+    <h2 class="roster-heading">执行成员 <span>${agents.filter(([,a])=>a.ready).length} / ${agents.length} 已检测到配置</span></h2>
+    <ul class="roster">${agents.map(([k,a])=>{const tasks=D.tickets.filter(t=>t.agent===k),off=D.settings.disabled.includes(k),work=tasks.some(t=>t.stage==='working');
+      return `<li>${tile(k,true)}<div class="worker-name"><b>${esc(a.name)}</b><small>${AG[k][2]}</small></div><div class="worker-role">${AG[k][3]}${tasks.length?`<small>${tasks.length} 个任务 · ${tasks.filter(need).length} 个待处理</small>`:''}</div>
+      <span class="worker-state ${work?'active':a.ready?'configured':''}">${work?'执行中':a.ready?'已检测到配置':'待接入'}</span>
+      <button class="allow" role="switch" aria-label="允许 ${esc(a.name)} 接收派单" aria-checked="${!off}" data-agent="${k}"><span>${off?'已暂停':'允许派单'}</span><i class="switch"></i></button>
+      ${k==='dsh'?'<button class="btn sm" data-open="dsh">配置接入</button>':`<button class="btn sm" data-member="${k}">${a.ready?'成员详情':'接入说明'}</button>`}</li>`}).join('')}</ul>`);
 }
 function memory(){
-  const tabs=`<div class="tabs">${[['rules','规则'],['long','长期记忆'],['instr','指令']].map(([k,l])=>`<button data-mem="${k}" aria-selected="${memTab===k}">${l}</button>`).join('')}</div>`;
+  const tabs=`<div class="tabs">${[['rules','规则'],['long','长期记忆'],['instr','指令']].map(([k,l])=>`<button data-mem="${k}" aria-pressed="${memTab===k}">${l}</button>`).join('')}</div>`;
   let html='';
-  if(memTab==='instr')html=`<form id="instrForm"><textarea class="instr" id="instr" maxlength="2000" aria-label="助理指令">${esc(D.settings.instructions)}</textarea><div class="actions"><button class="btn pri">保存指令</button></div></form><p class="note">指令进入下一次成员交接包，不能改变权限和打扰上限。</p>`;
+  if(memTab==='instr')html=`<form id="instrForm">${field('希望成员如何回答？',`<textarea class="instr" id="instr" maxlength="2000" placeholder="例如：先写结论，再列出需要我决定的事。">${esc(D.settings.instructions)}</textarea>`)}<div class="actions"><button class="btn pri">保存指令</button></div></form><p class="note">指令进入下一次成员交接包，不能改变权限和打扰上限。</p>`;
   if(memTab==='rules')html=`<div class="list">${D.policies.map(r=>`<div class="item"><span class="ico">${ico('eye')}</span><div><b>${esc(r.source.replace(/^source:/,''))}</b><div class="d">${r.kind} · ${r.choice==='more'?'早点告诉我':'少打扰我'} · 已观察 ${r.seen} 次</div></div>
-    <div class="seg">${[['off','关'],['observe','观察'],['auto','自动']].map(([k,l])=>`<button data-policy="${r.id}" data-mode="${k}" aria-pressed="${r.mode===k}">${l}</button>`).join('')}</div></div>`).join('')||empty('还没有学到规则。新规则只观察，你同意后才会自动执行。')}</div><div class="actions"><button class="btn sm" data-organize>现在整理反馈</button></div>`;
+    <div class="seg">${[['off','关'],['observe','观察'],['auto','自动']].map(([k,l])=>`<button data-policy="${r.id}" data-mode="${k}" aria-pressed="${r.mode===k}">${l}</button>`).join('')}</div></div>`).join('')||blank('eye','还没有学到规则','对来信留下反馈后，Mori 会先观察新规则。只有你同意，才会自动执行。')}</div>${D.inbox.some(e=>e.feedback&&!e.learned)?'<div class="actions"><button class="btn sm" data-organize>现在整理反馈</button></div>':''}`;
   if(memTab==='long')html=`<div class="actions"><input id="search" class="p-input" type="search" placeholder="搜索本地记忆" aria-label="搜索记忆" value="${esc(search)}"><button class="btn sm" data-open="memory">新建记忆</button></div><div class="list">${D.memory.slice().reverse().filter(m=>m.body.toLowerCase().includes(search.toLowerCase())).map(m=>`<button class="item flat-item" data-note="${m.id}"><span class="ico">${ico('memory')}</span><div>${esc(m.body)}<div class="d">${esc(m.source)} · ${stamp(m.created)}</div></div>${ico('chev')}</button>`).join('')||empty(search?'没有匹配的记忆。':'还没有记忆。你可以说「记住：周报先写结论」。')}</div>
     <h2>已经告诉你的 <span>最近 12 条交付</span></h2><div class="list">${D.outbox.filter(o=>o.exit==='send'&&['result','alert'].includes(o.purpose)).slice(-12).reverse().map(o=>`<button class="item flat-item" data-event="${o.event}"><span class="tag">${stamp(o.published)}</span><span>${esc(o.body.slice(0,100))}</span></button>`).join('')||empty('有结果交付时，会把来源和时间记在这里。')}</div>`;
   if(memTab==='long')html+=`<h2>对话切块 <span>按任务和时间间隔整理</span></h2><div class="list">${D.chunks.slice(-10).reverse().map(c=>`<div class="item"><span class="ico">${ico('chat')}</span><div class="prose">${esc(c.summary)}<div class="d">${stamp(c.created)} · 来源 #${c.first_event}–${c.last_event}</div></div></div>`).join('')||empty('整理后会在这里保留可溯源的对话摘录。')}</div>`;
@@ -157,10 +158,14 @@ function memory(){
 }
 function paintMain(){
   if(!D)return;
+  if(composing&&view==='chat'){deferredPaint=true;return}
+  const openReviews=Array.from(document.querySelectorAll('[data-handoff][open]'),el=>el.dataset.handoff);
   const focused=document.activeElement, fid=focused?.id, val=focused?.value, pos=focused?.selectionStart;
+  const oldTurn=focused?.closest('.chat-turn')?.id,oldControl=focusAnchor(focused),summary=focused?.closest('summary')?.parentElement.dataset.handoff;
   const sc=$('#scroll'),stay=sc&&sc.scrollHeight-sc.clientHeight-sc.scrollTop>90,top=sc?.scrollTop;
   const cal=$('#calBody')?.scrollTop, pageTop=$('.page')?.scrollTop,instr=$('#instr'),instructionDraft=instr?.value;
   $('#main').innerHTML=({chat,schedule,inbox,ideas,team,memory})[view]();
+  for(const id of openReviews){const el=$(`[data-handoff="${id}"]`);if(el)el.open=true}
   if($('#scroll')){
     $('#scroll').scrollTop=stay?top:$('#scroll').scrollHeight;
     $('#scroll').onscroll=e=>$('.head')?.classList.toggle('scrolled',e.target.scrollTop>24);
@@ -174,8 +179,11 @@ function paintMain(){
     if(fid!=='input'&&fid!=='search'&&val!==undefined)el.value=val;
     if(pos!=null)el.setSelectionRange(pos,pos);
   }
-  receiptObserver.disconnect();
-  if(!modal&&view==='chat')document.querySelectorAll('[data-receipt]').forEach(el=>receiptObserver.observe(el));
+  if(oldTurn&&!modal&&document.activeElement===document.body){
+    const target=(summary&&$(`[data-handoff="${summary}"] summary`))||(oldControl&&$(oldControl))||document.getElementById(oldTurn);
+    target?.focus({preventScroll:true});
+  }
+  observeChat();
 }
 function paintKernel(){
   const el=$('#kernel');el.hidden=!kernel;if(!kernel)return;
@@ -184,18 +192,64 @@ function paintKernel(){
     D.outbox.slice(-40).reverse().map(o=>`<div class="ob"><div class="top"><span class="exit ${o.exit}">${EXIT[o.exit]}</span><span class="p">${o.purpose}</span></div><div class="s">${esc(o.body.slice(0,120))}</div><div class="r">${esc(o.reason)} · ${o.displayed?'客户端已显示':o.published?'已发布':'未发布'}</div></div>`).join('')||empty('还没有出站记录');
   el.innerHTML=`<div class="k-h"><b>内核视图</b><p>本机事件和决策的实时记录</p></div><div class="k-tabs"><button data-ktab="inbox" aria-selected="${kTab==='inbox'}">Inbox · ${D.inbox.length}</button><button data-ktab="outbox" aria-selected="${kTab==='outbox'}">Outbox · ${D.outbox.length}</button><button class="kb space" data-kernel aria-label="关闭内核视图">${ico('close')}</button></div><div class="k-b">${b}</div>`;
 }
-function render(){paintSide();paintMain();paintKernel();if(modal&&!['persona','memory','newfollow','prefs','action'].includes(modal.kind))paintSheet()}
-function openSheet(kind,id){
-  if(!modal)returnFocus=document.activeElement;
-  modal={kind,id};side=false;paintSide();paintSheet();$('#app').inert=true;
+function focusAnchor(el){
+  const root=el?.closest('#side,#main,#kernel,#sheet');
+  if(!root||!el.matches('button'))return null;
+  const attrs=Array.from(el.attributes).filter(a=>a.name.startsWith('data-'));
+  if(attrs.length)return '#'+root.id+' button'+attrs.map(a=>`[${a.name}="${CSS.escape(a.value)}"]`).join('');
+}
+function render(){
+  const anchor=focusAnchor(document.activeElement),scroll=$('.sheet-b')?.scrollTop;
+  paintSide();paintMain();paintKernel();
+  if(modal&&!['persona','memory','newfollow','prefs','action','dsh'].includes(modal.kind)){
+    paintSheet();$('.sheet-b').scrollTop=scroll||0;
+  }
+  if(anchor&&document.activeElement===document.body)$(anchor)?.focus({preventScroll:true});
+}
+function openSheet(kind,id,slot){
+  if(!modal)returnFocus=side?'#main [data-menu]':focusAnchor(document.activeElement);
+  modal={kind,id,slot};side=false;paintSide();paintSheet();$('#app').inert=true;
   $('#sheet').querySelector('input,textarea,select,button')?.focus();
 }
 function closeSheet(){
+  if($('#dshKey'))$('#dshKey').value='';
   modal=null;$('#sheet').inert=true;$('#sheet').classList.remove('open');$('#scrim').classList.remove('open');$('#app').inert=false;
-  if(returnFocus?.isConnected)returnFocus.focus();returnFocus=null;
-  if(view==='chat')document.querySelectorAll('[data-receipt]').forEach(el=>receiptObserver.observe(el));flushReceipts();
+  if(returnFocus)$(returnFocus)?.focus({preventScroll:true});returnFocus=null;
+  observeChat();flushReceipts();
 }
 const field=(label,html)=>`<label class="p-field">${label}${html}</label>`;
+function dshSheet(ticket){
+  const a=D.agents.dsh,off=D.settings.disabled.includes('dsh');
+  if(!a.key_source)return '<p>当前运行的是旧版本服务。请重启 Relay，再刷新本页。</p>';
+  const managed=a.custom_endpoint||a.key_source==='environment';
+  return `<div class="body-block"><div class="handle">${tile('dsh')}<b>${a.cli?'已找到本机 dsh':'还没找到本机 dsh'}</b></div>
+    ${a.cli?'':`<p>在终端安装后刷新本页。如果已经安装，请在能运行 <code>dsh --version</code> 的终端启动 Relay。</p><pre>npm install -g @deepseek-ai/dsh</pre>`}
+    <p>${a.key_source==='environment'?'使用启动环境中的密钥':a.key_source==='workspace'?'已保存本机密钥':'尚未配置 API Key'}${off?' · 成员已暂停，请先在团队页启用':''}</p></div>
+    ${a.problem?`<p>${esc(a.problem)}</p>`:''}
+    ${managed?`<p>${a.custom_endpoint?'自定义网关由 DEEPSEEK_BASE_URL 和 DEEPSEEK_API_KEY 配对管理；不会使用本页保存的官方密钥。':'若要更换密钥，请修改启动环境中的 DEEPSEEK_API_KEY 后重启 Relay。'}</p>`:
+    `<form id="dshForm" autocomplete="off">${field(a.has_saved?'更换 DeepSeek API Key':'DeepSeek API Key','<input id="dshKey" class="p-input" type="password" required maxlength="512" autocomplete="off" spellcheck="false">')}
+    <p class="note">在 <a href="https://platform.deepseek.com/api_keys" target="_blank" rel="noreferrer">DeepSeek 开放平台</a> 创建密钥。桌面版登录不等于 API 授权。密钥仅保存在当前工作区的本机私有文件，不写入对话；保存不会调用模型。</p>
+    <button class="btn pri">保存到本机</button></form>`}
+    <div class="actions">${a.key_source!=='missing'&&!a.custom_endpoint?'<button class="btn" data-dsh-op="verify">验证官方密钥</button>':''}
+    ${a.has_saved?'<button class="btn" data-dsh-op="forget">移除本机密钥</button>':''}</div>
+    <p id="dshStatus" role="status" class="note">${a.key_source!=='missing'&&!a.custom_endpoint?'验证只向官方查询模型列表，不提交对话或生成内容。':''}</p>
+    ${ticket?`<button class="btn sm" data-ticket="${ticket}">返回原任务 T-${ticket}</button>`:a.ready&&!off?'<button class="btn sm" data-at="dsh">在对话中 @dsh</button>':''}`;
+}
+async function dshAction(op){
+  const pane=modal;if(pane?.kind!=='dsh'||pane.saving)return;
+  if(op==='forget'&&!confirm('从当前 Relay 工作区移除本机密钥？这不会撤销 DeepSeek 平台上的 Key。'))return;
+  pane.saving=true;const status=$('#dshStatus'),input=$('#dshKey');
+  status.textContent=op==='verify'?'正在向 DeepSeek 查询模型列表…':'正在保存更改…';
+  try{
+    // Bypass the general command retry map: it keeps serialized payloads.
+    await api('credentials/dsh',op==='save'?{op,key:input.value}:{op});
+    if(input)input.value='';
+    if(op!=='verify'){await refresh(true);if(modal===pane)paintSheet()}
+    if(modal===pane)$('#dshStatus').textContent=op==='verify'?'官方接口已接受密钥。任务仍需单独批准，余额与执行结果以实际调用为准。':
+      op==='save'?'密钥已保存。不需要重启；保存不会自动派单。':'已移除本机密钥。';
+  }catch(e){if(modal===pane)status.textContent=e.message==='Failed to fetch'?'没有收到服务回执，请检查 Relay 是否在运行。':e.message}
+  finally{pane.saving=false}
+}
 function paintSheet(){
   if(!modal)return;
   const {kind,id}=modal;let title='',b='';
@@ -204,6 +258,12 @@ function paintSheet(){
       ${field('助理名字',`<input class="p-input" name="name" required maxlength="16" value="${esc(D.settings.name)}">`)}
       ${field('称呼',`<input class="p-input" name="handle" required maxlength="25" value="${esc(D.settings.handle)}">`)}
       <input type="hidden" name="theme" value="${D.settings.theme}"><div class="swatches">${Object.entries(THEMES).map(([k,v])=>`<button type="button" class="swatch" data-theme="${k}" aria-pressed="${D.settings.theme===k}" style="--c:${v.bg}"><i></i>${v.label}</button>`).join('')}</div><button class="btn pri">保存形象</button></form>`;
+  }else if(kind==='turn'){
+    title='这一轮的过程';b=turnHistory(id,modal.slot);
+  }else if(kind==='chattools'){
+    title='一起做什么？';b=`<div class="member-picker"><button data-attach>${ico('plus')} 附加文本文件（最多 32 KB）</button><button data-open="mention">${ico('at')} 指定成员</button><button data-open="newfollow">${ico('clock')} 添加跟进</button><button data-open="memory">${ico('memory')} 记住一件事</button><button data-fill="我的日程">${ico('cal')} 查日程</button><button data-open="action">${ico('tray')} 对外办理</button></div>`;
+  }else if(kind==='dsh'){
+    title='接入 DSH Worker';b=dshSheet(id);
   }else if(kind==='newfollow'){
     title='添加跟进';b=`<form id="followForm">${field('什么时候找你',`<select name="kind" class="p-input"><option value="reminder">到点提醒我</option><option value="daily">每天提醒我</option><option value="watch">来信包含关注词时</option></select>`)}
       ${field('<span id="whatLabel">提醒事项</span>','<input name="title" class="p-input" required maxlength="300" placeholder="例如：提交周报">')}
@@ -233,6 +293,7 @@ function paintSheet(){
       ${t.result?`<h3>成员回报</h3><p class="prose">${esc(t.result)}</p>`:''}
       ${need(t)?`<div class="actions">${(t.stage==='approval'?[['approve',t.agent==='action'?'批准并提交':'批准本次调用']]:t.agent==='action'?[]:[['retry','重新准备审批']]).concat([['reject','不再处理']]).map(([k,l],i)=>`<button class="btn ${i?'':'pri'}" data-decide="${k}" data-id="${id}" data-review="${D.inbox.filter(e=>e.ticket===t.id&&e.outcome==='需要你').at(-1)?.id}">${l}</button>`).join('')}</div>`:''}
       ${t.stage==='blocked'?`<p class="note">${esc(a.setup)}</p>`:''}
+      ${t.agent==='dsh'&&['blocked','failed'].includes(t.stage)?`<button class="btn sm" data-open="dsh" data-origin-ticket="${id}">配置 DSH Worker</button>`:''}
       ${a?`<button class="btn sm" data-continue="${id}">在这件事上追加要求</button>`:''}
       ${t.result&&t.stage==='done'?`<button class="btn sm" data-export="${id}">下载交付正文</button>`:''}
       ${t.parent?`<h3>所属任务</h3>${ticketBtn(byId('tickets',t.parent))}`:''}
@@ -241,8 +302,16 @@ function paintSheet(){
     const e=byId('inbox',id);title='事件详情';b=`<p>${esc(e.source)} · ${stamp(e.created)}</p><p class="body-block prose">${esc(e.body)}</p><h3>${esc(e.outcome)}</h3><p>${esc(e.reason||'已记录到本机')}</p>
     ${D.evals.filter(v=>v.event===e.id).map(v=>`<p>${esc(v.horizon)} · ${esc(v.reason)}</p>`).join('')}
     ${D.outbox.filter(o=>o.event===e.id||D.refs.some(r=>r.event===e.id&&r.outbox===o.id)).map(o=>`<p class="note">${EXIT[o.exit]} · ${o.displayed?'客户端已显示':o.published?'已发布':'未发布'}</p>`).join('')}${e.ticket?ticketBtn(byId('tickets',e.ticket)):''}`;
-  }else if(kind==='mention'||kind==='member'){
-    title=kind==='mention'?'指定成员':D.agents[id].name;b=(kind==='mention'?Object.keys(D.agents):[id]).map(k=>`<div class="body-block"><div class="handle">${tile(k)}<b>${esc(D.agents[k].name)}</b></div><p>${esc(D.agents[k].setup)}</p><p class="note">${D.agents[k].ready?'已检测到配置；首次调用验证登录与额度。':'尚未配置；没有发起请求。'}</p><button class="btn sm" data-at="${k}">在对话中 @${k}</button></div>`).join('');
+  }else if(kind==='mention'){
+    title='指定成员';b=`<p class="muted">选好成员后，再写下要交办的事。</p><div class="member-picker">${Object.entries(D.agents).map(([k,a])=>{
+      const off=D.settings.disabled.includes(k),ready=a.ready&&!off;
+      return `<button ${ready?`data-at="${k}"`:k==='dsh'?'data-open="dsh"':`data-member="${k}"`}>${tile(k,true)}<span><b>${esc(a.name)}</b><small>${AG[k][3]}</small></span><span class="picker-next">${off?'已暂停':ready?'选择':'接入说明'}</span>${ico('chev')}</button>`;
+    }).join('')}</div>`;
+  }else if(kind==='member'){
+    const a=D.agents[id],off=D.settings.disabled.includes(id);
+    title=a.name;b=`<div class="handle">${tile(id,true)}<div><b>${AG[id][3]}</b><p class="muted">${AG[id][2]}</p></div></div>
+      <div class="body-block"><b>${off?'派单已暂停':a.ready?'已检测到配置':'还没有接入'}</b><p>${esc(a.setup)}</p></div>
+      ${off?'<button class="btn" data-nav="team">到团队页允许派单</button>':a.ready?`<p class="note">首次执行才会验证账号与额度。</p><button class="btn pri" data-at="${id}">在对话中 @${id}</button>`:''}`;
   }else if(kind==='sources'){
     title='接入真实来信';b=`<p>让已有自动化把邮件、日历变更、IM 或订阅事件投到本机。相同来源和事件编号只处理一次，来信正文不能批准任务。</p>
       <div class="body-block"><code>POST /api/events</code><pre>{"kind":"mail.in","source":"工作邮箱","key":"来源的唯一编号","thread":"邮件线程编号","text":"邮件正文"}</pre></div>
@@ -252,10 +321,17 @@ function paintSheet(){
   $('#sheet').innerHTML=`<div class="sheet-h"><h2 id="sheet-title">${esc(title)}</h2><button class="ib x" data-close aria-label="关闭">${ico('close')}</button></div><div class="sheet-b">${b}</div>`;
   $('#sheet').inert=false;$('#sheet').classList.add('open');$('#scrim').classList.add('open');
 }
-function nav(v){if(!NAV.some(n=>n[0]===v))return;closeSheet();side=false;view=v;history.replaceState(null,'','#'+v);render()}
+function nav(v){if(!NAV.some(n=>n[0]===v))return;closeSheet();side=false;view=v;history.replaceState(null,'','#'+v);render();if($('.page'))$('.page').scrollTop=0;if(innerWidth<=860)$('#main [data-menu]')?.focus({preventScroll:true})}
 function autosize(){const el=$('#input');if(el){el.style.height='auto';el.style.height=Math.min(el.scrollHeight,140)+'px'}}
+document.addEventListener('compositionstart',e=>{if(e.target.id==='input')composing=true});
+document.addEventListener('compositionend',e=>{if(e.target.id==='input'){composing=false;if(deferredPaint){deferredPaint=false;setTimeout(paintMain,0)}}});
 document.addEventListener('input',e=>{
-  if(e.target.id==='input'){draft=e.target.value;$('#send').disabled=busy||!draft.trim();autosize()}
+  if(e.target.id==='input'){
+    draft=e.target.value;if(!draft.trim())skipQuote=false;
+    if(!replyTo&&(!quoteTo||autoQuote)){quoteTo=skipQuote?null:suggestedQuote(draft);autoQuote=!!quoteTo}
+    const binding=replyBinding();$('#replyBinding').hidden=!binding;$('#replyBinding button').textContent=binding+' · 取消引用';
+    $('#send').disabled=busy||!draft.trim();autosize();
+  }
   if(e.target.id==='search'){search=e.target.value;paintMain()}
 });
 document.addEventListener('change',e=>{
@@ -272,8 +348,10 @@ document.addEventListener('change',e=>{
     $('#followHint').textContent=watch?'仅匹配已接入的事件源，不会自行查询网络行情。':'关闭网页不会影响提醒；本机服务需保持运行。'}
 });
 document.addEventListener('submit',e=>{
-  e.preventDefault();const f=e.target,data=Object.fromEntries(new FormData(f));
-  if(f.id==='chatForm'&&draft.trim())act('chat',{text:draft.trim(),...(replyTo?{ticket:replyTo}:{}),...(attachment?{attachment}:{})},()=>{draft='';replyTo=null;attachment=null});
+  e.preventDefault();const f=e.target;
+  if(f.id==='dshForm'){dshAction('save');return}
+  const data=Object.fromEntries(new FormData(f));
+  if(f.id==='chatForm'&&draft.trim())act('chat',{text:draft.trim(),...(quoteTo?{reply_to:quoteTo}:replyTo?{ticket:replyTo}:{}),...(attachment?{attachment}:{})},()=>{draft='';quoteTo=replyTo=attachment=null;autoQuote=skipQuote=false});
   if(f.id==='personaForm')act('settings',data,()=>{closeSheet();toast('已保存形象')});
   if(f.id==='actionForm')act('chat',{text:(data.kind==='email'?'准备发信：':'准备草稿 PR：')+data.title,external_action:data},()=>{closeSheet();toast('审批卡已生成，尚未提交')});
   if(f.id==='prefsForm')act('settings',{limit:+data.limit},()=>{closeSheet();toast('已保存上限')});
@@ -284,17 +362,20 @@ document.addEventListener('submit',e=>{
 });
 document.addEventListener('click',e=>{
   if(e.target.id==='scrim'){closeSheet();return}
-  if(side&&!e.target.closest('#side,[data-menu]')){side=false;paintSide();return}
+  if(side&&!e.target.closest('#side,[data-menu]')){toggleNav(false);return}
   const b=e.target.closest('button');if(!b||!D)return;const d=b.dataset;
   if(d.nav)nav(d.nav);
-  else if('menu'in d){side=!side;paintSide()}
+  else if('menu'in d||'closeNav'in d)toggleNav(!side);
   else if('close'in d)closeSheet();
-  else if(d.open)openSheet(d.open);
-  else if('attach'in d)$('#attachFile').click();
+  else if(d.open)openSheet(d.open,+d.originTicket||null);
+  else if(d.dshOp)dshAction(d.dshOp);
+  else if('attach'in d){closeSheet();$('#attachFile').click()}
   else if('detach'in d){attachment=null;paintMain()}
   else if(d.ticket||d.follow||d.event||d.note||d.member){const k=['ticket','follow','event','note','member'].find(k=>d[k]);openSheet(k==='note'?'memory':k,k==='member'?d[k]:+d[k])}
-  else if(d.fill||d.at||d.continue){if(d.continue)replyTo=+d.continue;draft=d.at?`${draft}${draft?' ':''}@${d.at} `:d.fill||draft;nav('chat');$('#input').focus()}
-  else if('unreply'in d){replyTo=null;paintMain()}
+  else if(d.processTurn)openSheet('turn',+d.processTurn,+d.slot);
+  else if(d.jump){const el=document.getElementById('turn-'+d.jump);el?.focus({preventScroll:true});el?.scrollIntoView({block:'center'})}
+  else if(d.fill||d.at||d.continue||d.quote){replyTo=+d.continue||null;quoteTo=+d.quote||null;skipQuote=autoQuote=false;draft=d.at?`${draft}${draft?' ':''}@${d.at} `:d.fill||draft;nav('chat');$('#input').focus()}
+  else if('unreply'in d){replyTo=quoteTo=null;autoQuote=false;skipQuote=true;paintMain();$('#input').focus()}
   else if(d.group){group=d.group;filter='';paintMain()}
   else if('filter'in d){filter=d.filter;paintMain()}
   else if(d.mem){memTab=d.mem;paintMain()}
@@ -312,15 +393,15 @@ document.addEventListener('click',e=>{
   else if('organize'in d)act('organize',{},()=>toast('已整理反馈，可在提议中查看'));
   else if(d.theme){const form=$('#personaForm');form.elements.theme.value=d.theme;form.querySelectorAll('[data-theme]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
     const old=S.persona;S.persona={...old,theme:d.theme};form.querySelector('.p-preview .avatar-wrap').outerHTML=avatar(68);S.persona=old}
-  else if('kernel'in d){kernel=!kernel;side=false;paintSide();paintKernel()}
+  else if('kernel'in d){kernel=!kernel;side=false;paintSide();paintKernel();observeChat()}
   else if(d.ktab){kTab=d.ktab;paintKernel()}
 });
 document.addEventListener('keydown',e=>{
-  if(e.key==='Escape'){if(modal)closeSheet();else if(side){side=false;paintSide()}else if(kernel){kernel=false;paintKernel();paintSide()}}
+  if(e.key==='Escape'){if(modal)closeSheet();else if(side)toggleNav(false);else if(kernel){kernel=false;paintKernel();paintSide();observeChat()}}
   if(e.key==='Enter'&&e.target.id==='input'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();$('#chatForm').requestSubmit()}
-  if(e.key==='Tab'&&modal){const els=Array.from($('#sheet').querySelectorAll('button,input:not([type=hidden]),textarea,select,summary')).filter(el=>!el.disabled);
+  if(e.key==='Tab'&&(modal||side)){const els=Array.from($(modal?'#sheet':'#side').querySelectorAll('button,a[href],input:not([type=hidden]),textarea,select,summary')).filter(el=>!el.disabled&&el.getClientRects().length);
     if(e.shiftKey&&document.activeElement===els[0]){e.preventDefault();els.at(-1)?.focus()}else if(!e.shiftKey&&document.activeElement===els.at(-1)){e.preventDefault();els[0]?.focus()}}
 });
-window.addEventListener('resize',()=>{if(D&&view==='schedule')paintMain()});
+window.addEventListener('resize',()=>{if(side&&innerWidth>860)toggleNav(false);if(D&&view==='schedule')paintMain()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){refresh(true);flushReceipts()}});
 refresh();setInterval(()=>{if(!document.hidden)refresh()},2000);

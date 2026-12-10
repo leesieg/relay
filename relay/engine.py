@@ -8,7 +8,8 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from . import actions, adapters
+from . import actions, adapters, dsh
+from .conversation import conversation
 
 BASE = {"user.message": 100, "user.answer": 100, "task.question": 85, "task.failed": 70,
         "task.succeeded": 65, "task.progress": 20, "watch.hit": 80, "timer.fire": 80,
@@ -41,12 +42,46 @@ def terms(body):
             yield word
 
 
+def past_answer(agent, result):
+    return dsh.NO_ANSWER if agent=="dsh" and dsh.tool_transcript(result) else result
+
+
+def present_legacy_reports(tickets, inbox, outbox):
+    """Project old DSH deliveries without rewriting receipts, approvals or the audit log."""
+    workers = {t["id"] for t in tickets if t["agent"]=="dsh"}
+    bad = set()
+    for e in inbox:
+        if e["ticket"] in workers and e["kind"]=="task.succeeded" and dsh.tool_transcript(e["body"]):
+            e["body"] = dsh.NO_ANSWER
+            bad.add(e["id"])
+    if not bad:
+        return
+    for t in tickets:
+        if t["id"] in workers and t["stage"]=="done" and dsh.tool_transcript(t["result"]):
+            t.update(stage="no_answer", result=dsh.NO_ANSWER)
+    digests = set()
+    for o in outbox:
+        if o["event"] in bad and o["purpose"]=="result":
+            o["body"] = dsh.NO_ANSWER
+            if o["digest"]:
+                digests.add(o["digest"])
+    if digests:
+        parts = {oid: [] for oid in digests}
+        for o in outbox:
+            if o["digest"] in parts:
+                parts[o["digest"]].append(o["body"])
+        for o in outbox:
+            if o["id"] in parts:
+                o["body"] = "本次简报\n\n" + "\n\n".join(parts[o["id"]])
+
+
 class Engine:
     def __init__(self, home, clock=time.time):
         self.clock = clock
         self.lock = threading.RLock()
         self.home = Path(home)
         self.home.mkdir(parents=True, exist_ok=True, mode=0o700)
+        self.dsh = dsh.Config(self.home)
         self.db = sqlite3.connect(str(self.home / "relay.sqlite3"), check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.executescript(Path(__file__).with_name("schema.sql").read_text())
@@ -246,7 +281,7 @@ class Engine:
                 "\n本次任务：\n" + task)
 
     def delegate(self, eid, task, agent, parent=None, tid=None, context=""):
-        ready = adapters.available(agent) and agent not in self.get("disabled")
+        ready = adapters.available(agent, self.dsh) and agent not in self.get("disabled")
         stage = "approval" if ready else "blocked"
         prompt = self.prompt(task, context, private=agent == "local")
         if tid:
@@ -264,8 +299,10 @@ class Engine:
     def chat(self, data, key):
         body = text(data.get("text"), 12000)
         tid = data.get("ticket")
+        reply = data.get("reply_to")
         source = "private-im" if data.get("origin")=="private-im" else "desktop"
-        eid = self.event("user.message", body, source, key, f"T-{tid}" if tid else "chat", ticket=self.ticket(tid)["id"] if tid else None)
+        eid = self.event("user.message", body, source, key, f"T-{tid}" if tid else f"reply:{reply}" if reply else "chat",
+                         ticket=self.ticket(tid)["id"] if tid else None)
         self.evaluate(eid, "H0", "本机前台直接回答，不调用外部成员")
         attachment=""
         if data.get("attachment") is not None:
@@ -278,6 +315,25 @@ class Engine:
                 raise ValueError("只接受不超过 32 KB 的 UTF-8 纯文本文件。")
             self.q("INSERT INTO attachments VALUES(?,?,?)",eid,name,content)
             attachment=f"\n\n附件 {name}（原文）：\n"+content
+        if reply is not None:
+            if type(reply) is not int or tid or "external_action" in data or "follow" in data:
+                raise ValueError("请只选择一条已发布的答复继续。")
+            snapshot = self.conversation_state()
+            origin = next((r["event"] for r in snapshot["conversation"] if not r.get("notice")
+                           for s in r["replies"] if s["delivery"]==reply and s["status"] in ("answer","no_answer")), None)
+            old = next((o for o in snapshot["outbox"] if o["id"]==reply), None)
+            agent = self.ticket(old["ticket"])["agent"] if old and old["ticket"] else None
+            if not origin or agent=="action" or agent and old["purpose"]!="result":
+                raise ValueError("这条答复不可用于追问；可以取消引用，单独发送。")
+            if agent not in adapters.NAMES:
+                agent = next((a for a in ("local","dsh","gpt","cc","devin","grok")
+                              if adapters.available(a, self.dsh) and a not in self.get("disabled")), "dsh")
+            self.evaluate(eid, "H2", "引用已发布的具体答复，重新核对交接内容")
+            question = self.one("SELECT body FROM inbox WHERE id=?", origin)["body"]
+            new_tid = self.delegate(eid, body, agent, context="原问题：\n"+question[:1800]+"\n引用的答复：\n"+old["body"])
+            if attachment:
+                self.q("UPDATE tickets SET prompt=prompt||? WHERE id=?", attachment, new_tid)
+            return
         if tid:
             t = self.ticket(tid)
             if t["agent"] == "action":
@@ -290,7 +346,7 @@ class Engine:
                 self.emit(eid, "ack", f"已把补充记在 T-{tid}。本轮调用的内容不变，返回后会用同一任务准备下一轮。", ticket=tid)
                 return
             self.close_questions(tid)
-            self.delegate(eid, body, t["agent"], t["parent"], tid, t["prompt"][-2800:] + "\n" + t["result"][-2800:])
+            self.delegate(eid, body, t["agent"], t["parent"], tid, t["prompt"][-2800:] + "\n" + past_answer(t["agent"],t["result"])[-2800:])
             if attachment:
                 self.q("UPDATE tickets SET prompt=prompt||? WHERE id=?",attachment,tid)
             return
@@ -350,12 +406,8 @@ class Engine:
                 preferred = "devin" if re.search(r"代码|仓库|bug|编程", body, re.I) else "grok" if re.search(r"舆情|新闻", body) else "dsh"
                 order = ("local", preferred, "gpt", "cc", "devin", "grok") if preferred=="dsh" else (preferred, "dsh", "local", "gpt")
                 agents = [next((a for a in order
-                                if adapters.available(a) and a not in self.get("disabled")), preferred)]
-            recent = self.rows("""SELECT i.body,coalesce(
-                (SELECT o.body FROM outbox o WHERE o.event=i.id AND o.purpose='answer' LIMIT 1),
-                (SELECT t.result FROM tickets t WHERE t.id=i.ticket AND t.stage='done')) answer
-                FROM inbox i WHERE i.kind='user.message' AND i.id<? AND i.created>=? ORDER BY i.id DESC LIMIT 3""", eid, self.now-1800)
-            context = "\n".join("用户："+r["body"][:700]+("\n助理："+r["answer"][:700] if r["answer"] else "") for r in reversed(recent))
+                                if adapters.available(a, self.dsh) and a not in self.get("disabled")), preferred)]
+            context = self.recent_dialogue(eid)
             if not explicit and agents==["local"] and len(body)<1500 and adapters.available("local"):
                 # Start one local inference; if it takes >30s transfer ownership, do not pay for a second call.
                 tid = self.q("INSERT INTO tickets(title,agent,horizon,stage,prompt,created,attempt) VALUES(?,'local','H1','queued',?,?,1)",
@@ -402,7 +454,7 @@ class Engine:
             self.delegate(eid, t["title"], t["agent"], t["parent"], tid)
             self.q("UPDATE tickets SET prompt=? WHERE id=?",t["prompt"],tid)
         elif choice == "approve" and t["stage"] == "approval":
-            if t["agent"] != "action" and (not adapters.available(t["agent"]) or t["agent"] in self.get("disabled")):
+            if t["agent"] != "action" and (not adapters.available(t["agent"], self.dsh) or t["agent"] in self.get("disabled")):
                 raise ValueError("成员不可用，请先检查团队配置。")
             self.q("UPDATE tickets SET stage='queued',attempt=attempt+1 WHERE id=?", tid)
             self.emit(eid, "ack", "已批准本次对外提交；提交结果会回到这个任务。" if t["agent"]=="action" else
@@ -600,20 +652,47 @@ class Engine:
         if not isinstance(ids, list) or len(ids) > 500 or not all(type(i) is int for i in ids):
             raise ValueError("无效回执。")
         with self.tx():
-            self.db.executemany("UPDATE outbox SET displayed=? WHERE id=? AND exit='send' AND published IS NOT NULL AND displayed IS NULL",
+            self.db.executemany("""UPDATE outbox SET displayed=? WHERE id=? AND displayed IS NULL AND published IS NOT NULL
+                AND (exit='send' OR (exit='digest' AND digest IN
+                    (SELECT id FROM outbox WHERE exit='send' AND published IS NOT NULL)))""",
                                 [(self.now, i) for i in ids])
-            self.db.executemany("UPDATE outbox SET displayed=? WHERE digest=? AND published IS NOT NULL AND displayed IS NULL",
-                                [(self.now, i) for i in ids])
+
+    def conversation_state(self):
+        tickets = self.rows("SELECT * FROM tickets ORDER BY id")
+        for t in tickets:
+            if t["agent"]=="action":
+                t["review_text"]=actions.display(json.loads(t["prompt"]))
+        inbox = self.rows("SELECT * FROM inbox ORDER BY id")
+        outbox = self.rows("SELECT * FROM outbox ORDER BY id")
+        follows = self.rows("SELECT * FROM follows ORDER BY id")
+        present_legacy_reports(tickets, inbox, outbox)
+        return {"tickets":tickets, "inbox":inbox, "outbox":outbox, "follows":follows,
+                "conversation":conversation(tickets, inbox, outbox, follows)}
+
+    def recent_dialogue(self, before):
+        recent = self.rows("""SELECT id,body FROM inbox WHERE kind='user.message' AND id<? AND created>=?
+                            ORDER BY id DESC LIMIT 3""", before, self.now-1800)
+        if not recent:
+            return ""
+        # The same ticket can have several answers. Use the published turn, not its mutable result.
+        state = self.conversation_state()
+        turns = {r["event"]:r for r in state["conversation"] if "replies" in r}
+        deliveries = {o["id"]:o for o in state["outbox"]}
+        context = []
+        for user in reversed(recent):
+            context.append("用户："+user["body"][:700])
+            for r in turns[user["id"]]["replies"]:
+                if r["status"]=="answer" and r["delivery"]:
+                    context.append("助理："+deliveries[r["delivery"]]["body"][:700])
+        return "\n".join(context)
 
     def state(self):
         with self.tx():
-            tickets = self.rows("SELECT * FROM tickets ORDER BY id")
-            for t in tickets:
-                if t["agent"]=="action":
-                    t["review_text"]=actions.display(json.loads(t["prompt"]))
-            return {"tickets":tickets, **{k: self.rows(f"SELECT * FROM {k} ORDER BY id") for k in ("follows", "inbox", "outbox", "memory", "policies", "ideas")},
+            return {**self.conversation_state(),
+                    **{k: self.rows(f"SELECT * FROM {k} ORDER BY id") for k in ("memory", "policies", "ideas")},
                     "evals": self.rows("SELECT * FROM evals ORDER BY event"), "chunks": self.rows("SELECT * FROM chunks ORDER BY last_event"),
                     "refs": self.rows("SELECT * FROM outbox_refs"),
                     "attachments": self.rows("SELECT event,name FROM attachments"),
                     "settings": {k: self.get(k) for k in DEFAULTS}, "used": self.used(self.midnight()),
-                    "agents": {k: {"name": v, "ready": adapters.available(k), "setup": adapters.SETUP[k]} for k, v in adapters.NAMES.items()}}
+                    "agents": {k: {"name": v, "ready": adapters.available(k, self.dsh), "setup": adapters.SETUP[k],
+                                   **(self.dsh.status() if k == "dsh" else {})} for k, v in adapters.NAMES.items()}}

@@ -18,7 +18,8 @@ def check(home):
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     url = f"http://127.0.0.1:{port}"
-    proc = subprocess.Popen([sys.executable, "-m", "relay", "--port", str(port), "--home", home], cwd=ROOT)
+    proc = subprocess.Popen([sys.executable, "-m", "relay", "--port", str(port), "--home", home], cwd=ROOT,
+                            env={**os.environ, "DEEPSEEK_API_KEY": "", "DEEPSEEK_BASE_URL": "", "OPENAI_API_KEY": ""})
     try:
         for _ in range(80):
             try:
@@ -62,9 +63,27 @@ def check(home):
             page.locator('[data-nav="chat"]').first.click()
             page.get_by_label("消息",exact=True).fill("@gpt 整理交付")
             page.get_by_role("button",name="发送",exact=True).click()
-            page.get_by_role("button",name="查看并决定",exact=False).last.click()
             page.get_by_role("button",name="不再处理").click()
             expect(page.locator(".bubble").filter(has_text="已取消")).to_be_visible()
+            page.get_by_label("消息",exact=True).fill("@dsh 整理要点")
+            page.get_by_role("button",name="发送",exact=True).click()
+            page.get_by_role("button",name="配置 DSH Worker").click()
+            page.get_by_label("DeepSeek API Key",exact=True).fill("browser-local-fixture")
+            page.get_by_role("button",name="保存到本机").click()
+            expect(page.locator("#dshStatus")).to_contain_text("密钥已保存")
+            page.get_by_role("button",name="返回原任务",exact=False).click()
+            page.get_by_role("button",name="重新准备审批").click()
+            state=page.request.get(url+"/api/state").json()
+            if state["agents"]["dsh"]["cli"]:
+                expect(page.locator(".bubble").filter(has_text="要交给 DSH Worker 处理吗")).to_be_visible()
+            assert "browser-local-fixture" not in str(state)
+            page.locator('#side [data-nav="team"]').click()
+            page.get_by_role("button",name="配置接入").click()
+            expect(page.get_by_label("更换 DeepSeek API Key")).to_have_value("")
+            page.once("dialog",lambda d:d.accept())
+            page.get_by_role("button",name="移除本机密钥").click()
+            expect(page.locator("#dshStatus")).to_have_text("已移除本机密钥。")
+            page.get_by_role("button",name="关闭",exact=True).click()
             for w in (1440,390):
                 page.set_viewport_size({"width":w,"height":844})
                 for name in ("schedule","inbox","ideas","team","memory","chat"):

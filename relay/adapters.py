@@ -9,11 +9,13 @@ from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import ProxyHandler, Request, build_opener, urlopen
 
+from . import dsh
+
 ROOT = Path(__file__).resolve().parent
 DEVIN_DESKTOP = "/Applications/Devin.app/Contents/Resources/app/extensions/windsurf/devin/bin/devin"
 NAMES = {"dsh": "DSH Worker", "devin": "Devin", "gpt": "GPT", "grok": "Grok", "cc": "Claude Code", "local": "本地模型"}
 SETUP = {
-    "dsh": "安装 dsh，并在启动 Relay 前设置 DEEPSEEK_API_KEY。使用隔离的 headless 配置，不会读取桌面登录凭据。",
+    "dsh": "打开「团队 → DSH Worker → 配置接入」检查本机 CLI 和 API Key。隔离运行，不读取 DeepSeek 桌面登录凭据。",
     "devin": "安装 Devin CLI 并登录，或安装 Devin Desktop。",
     "gpt": "启动服务前设置 OPENAI_API_KEY，可用 RELAY_GPT_MODEL 指定模型。",
     "grok": "启动服务前设置 XAI_API_KEY，可用 RELAY_GROK_MODEL 指定模型。",
@@ -23,19 +25,23 @@ SETUP = {
 
 
 def executable(key):
+    if key == "dsh":
+        return dsh.executable()
     path = shutil.which({"cc": "claude"}.get(key, key))
     return path or (DEVIN_DESKTOP if key == "devin" and os.access(DEVIN_DESKTOP, os.X_OK) else None)
 
 
-def available(key):
+def available(key, config=None):
+    if key == "dsh":
+        return bool(executable(key) and (config or dsh.Config()).key)
     if key in ("gpt", "grok", "local"):
         return bool(os.getenv({"gpt": "OPENAI_API_KEY", "grok": "XAI_API_KEY", "local": "RELAY_OLLAMA_MODEL"}[key]))
-    secret = {"cc":"ANTHROPIC_API_KEY","dsh":"DEEPSEEK_API_KEY"}.get(key)
+    secret = {"cc":"ANTHROPIC_API_KEY"}.get(key)
     return bool(executable(key)) and (not secret or bool(os.getenv(secret)))
 
 
-def generate(key, prompt):
-    if not available(key):
+def generate(key, prompt, config=None):
+    if not available(key, config):
         raise ValueError(SETUP[key])
     if key in ("gpt", "grok", "local"):
         url, model, secret = {
@@ -75,8 +81,8 @@ def generate(key, prompt):
         if key == "dsh":
             cmd += ["headless", "--patch", str(ROOT / "text-only.yml"), "-"]
             env.update(DSH_PERMISSION_MODE="read-only", DSH_TELEMETRY_MODE="DISABLED")
-            if os.getenv("DEEPSEEK_API_KEY"):
-                env["DEEPSEEK_API_KEY"] = os.environ["DEEPSEEK_API_KEY"]
+            env["PATH"] = str(Path(cmd[0]).parent) + os.pathsep + env.get("PATH", os.defpath)
+            env["DEEPSEEK_API_KEY"] = (config or dsh.Config()).key
             if os.getenv("DEEPSEEK_BASE_URL"):
                 env["DEEPSEEK_BASE_URL"] = os.environ["DEEPSEEK_BASE_URL"]
         elif key == "cc":
@@ -99,8 +105,20 @@ def generate(key, prompt):
                     proc.communicate()
                     raise ValueError("执行超过 120 秒，已停止本次调用；不会自动重复计费。") from None
                 if proc.returncode:
+                    if key == "dsh":
+                        if proc.returncode == 127:
+                            raise ValueError("找到了 dsh，但未能启动运行环境。请在能执行 dsh --version 的终端启动 Relay。")
+                        raise ValueError(f"DSH Worker 调用失败（退出码 {proc.returncode}），没有自动重试。请在配置页核对凭据；若已验证，请检查模型额度、网络与 CLI 版本。")
                     raise ValueError(f"{NAMES[key]} 退出（{proc.returncode}）。{SETUP[key]}")
-                result = raw.decode("utf-8", errors="replace").strip()
+                if key == "dsh":
+                    try:
+                        result = raw.decode("utf-8")
+                    except UnicodeDecodeError:
+                        raise ValueError("DSH Worker 返回的不是有效 UTF-8 文本，未交付本次答复，也没有自动重试。") from None
+                    if dsh.tool_transcript(result):
+                        raise ValueError(dsh.NO_ANSWER)
+                else:
+                    result = raw.decode("utf-8", errors="replace")
     if not isinstance(result, str) or not result.strip():
         raise ValueError("成员没有返回可交付的文本。")
     result = result.strip()

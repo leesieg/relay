@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Relay · 主对话评审稿</title>
+<style>
+:root{--paper:#f6f5f1;--ink:#171815;--soft:#55564f;--rule:#deded6;--white:#fff;--amber:#855713;--accent:#344e41;--wash:#edf2ed;--serif:"Songti SC","STSong",Georgia,serif;--sans:"PingFang SC","Microsoft YaHei",sans-serif}
+*{box-sizing:border-box}body{margin:0;font:15px/1.65 var(--sans);color:var(--ink);background:linear-gradient(120deg,#eeeee8,var(--paper) 32%,#f9f9f6 90%)}button,summary{font:inherit;color:inherit;cursor:pointer}button{min-height:44px;border:1px solid var(--rule);border-radius:9px;background:var(--white);padding:5px 14px}button:hover,summary:hover{color:var(--accent)}:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.frame{max-width:1180px;margin:auto;padding:24px clamp(16px,4vw,52px) 48px}.mast{display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--rule);padding-bottom:14px;color:var(--soft);font-size:13px}.mast b{font:700 23px Georgia,serif;color:var(--ink)}.mast span:last-child{margin-left:auto}
+.layout{display:grid;grid-template-columns:minmax(210px,265px) minmax(0,1fr);gap:clamp(20px,4vw,54px);margin-top:32px}h1{font:600 clamp(30px,3vw,44px)/1.22 var(--serif);margin:0 0 14px}h2{font-size:14px;margin:24px 0 6px}.brief p{color:var(--soft);margin:0 0 16px}.switches{display:flex;flex-wrap:wrap;gap:6px}.switches button{font-size:13px}.switches button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:white}.brief .hint{font-size:13px;margin-top:24px;padding-top:14px;border-top:1px solid var(--rule)}
+.stage{min-width:0;border:1px solid var(--rule);border-radius:18px;background:white;overflow:hidden;align-self:start}.stage header{display:flex;gap:10px;align-items:center;padding:16px 22px;border-bottom:1px solid var(--rule)}.stage header svg{width:38px;height:38px}.stage header small{margin-left:auto;text-align:right;color:var(--soft)}.stream{padding:24px clamp(16px,3vw,40px) 16px;min-height:320px;overflow-wrap:anywhere}.user{margin:0 0 24px auto;background:#efede7;padding:10px 16px;border-radius:16px 16px 4px 16px;width:fit-content;max-width:87%}
+.reply{margin:16px 0}.reply p{margin:6px 0}.speaker,.sub,.meta{font-size:13px;color:var(--soft)}.reply .answer{font-size:19px;line-height:1.65;margin:6px 0 14px}.meta{display:flex;gap:8px;flex-wrap:wrap;align-items:baseline}.state{color:var(--accent)}.wait{color:var(--amber)}.scope{border-left:2px solid #c6b282;padding-left:14px;margin:14px 0}details{margin-top:10px;font-size:13px;color:var(--soft)}summary{width:fit-content;min-height:32px;line-height:32px}.payload{padding:12px;border-radius:8px;background:var(--paper);white-space:pre-wrap}.primary{color:white;background:var(--accent);border-color:var(--accent)}.primary:hover{color:white}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.old{margin:12px 0;color:var(--soft)}.old p{margin:2px 0}.old small{font-size:12px}.old-user{margin-left:auto;text-align:right}.compose{margin:0 20px 18px;padding:11px 16px;border:1px solid var(--rule);border-radius:14px;font-size:14px;color:var(--soft);display:flex;gap:10px;justify-content:space-between}.compose span:last-child{font-size:12px;white-space:nowrap}.note{color:var(--soft);font-size:13px;margin:12px 4px}
+@media(max-width:760px){.layout{display:flex;flex-direction:column;margin-top:20px}.stage{width:100%}.brief h2{margin-top:14px}.brief p{margin:0 0 8px}.brief .hint{margin:12px 0 0;padding:8px 0 0}.mast span:last-child{max-width:50%}.stream{min-height:220px}.reply .answer{font-size:17px}.user{max-width:93%}}
+</style>
+</head>
+<body>
+<main class="frame">
+  <div class="mast"><b>Relay</b><span>交互评审</span><span>独立样例 · 不连接模型</span></div>
+  <div class="layout">
+    <aside class="brief"><h1>一次提问，<br>一处答复。</h1><p>对比同一道题。判断哪一种能让你先读到回答，需要时再看过程。</p>
+      <h2>呈现方式</h2><div class="switches" role="group" aria-label="呈现方式"><button data-mode="before">当前结构示意</button><button data-mode="after">推荐方案</button></div>
+      <h2>这一轮到了哪一步？</h2><div class="switches" role="group" aria-label="示例阶段"><button data-step="review">待授权</button><button data-step="work">处理中</button><button data-step="answer">已回答</button><button data-step="failed">未获答复</button></div>
+      <p class="hint">这不是实际会话或截图。可以点示例里的授权、取消和查看过程；不会发送数据、产生费用或写入工作区。</p>
+    </aside>
+    <div><section class="stage" aria-label="会话示例"><header>
+      <svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="8.5" r="3" fill="#ab7a3d"/><path d="M32 14C48 14 54 22 54 37S47 58 32 58 10 52 10 37 16 14 32 14Z" fill="#1e1e1c"/><path d="M24 32v7m15-7v7" stroke="#faf8f3" stroke-linecap="round" stroke-width="5"/></svg>
+      <b>Mori</b><small id="caption"></small></header>
+      <div class="stream" id="stream" aria-live="polite"></div>
+      <div class="compose"><span id="placeholder"></span><span>输入区示意</span></div>
+    </section><p class="note" id="note"></p></div>
+  </div>
+</main>
+<script>
+'use strict';
+let mode='after',step='answer';
+const sample='把这句话改得礼貌一点：周五前给我报价。';
+const answer='麻烦您在周五前把报价发给我，谢谢。';
+const names={review:'待授权',work:'处理中',answer:'已回答',failed:'未获答复',cancelled:'已取消'};
+const user=t=>`<div class="user">${t}</div>`;
+const log=t=>`<div class="old"><small>Mori</small><p>${t}</p><small>DSH Worker · T-12　｜　客户端已显示 · 为什么收到这条</small></div>`;
+function before(){
+  let body=user('@dsh '+sample)+log('交给 DSH Worker 处理这项任务？只提交审批卡所列文本，可能消耗模型额度。');
+  if(step==='review')return body+'<p class="sub">查看并决定 ›</p>';
+  if(step==='cancelled')return body+user('不再处理 T-12')+log('已取消，没有再次发起调用。');
+  body+=user('批准提交 T-12')+log('已排给 DSH Worker，开始后最多等待 2 分钟；失败会带回原因。');
+  return body+(step==='answer'?log(answer):step==='failed'?log('DSH Worker 没有交付有效答复，没有自动重试。'):'');
+}
+function history(){
+  const stages={review:'尚未授权，没有提交。',work:'已批准本次文本调用 → DSH 开始处理。',answer:'已批准本次文本调用 → DSH 处理 → 回报已发布。',failed:'已批准本次文本调用 → 没有可交付的正文。未自动重试。',cancelled:'你取消了本次请求；内容没有发送。'};
+  return `<details><summary>查看过程</summary><p>示例任务 T-12 · ${stages[step]}</p></details>`;
+}
+function after(){
+  const lead=user('@dsh '+sample)+'<div class="reply"><div class="speaker">Mori</div>';
+  if(step==='review')return lead+`<p>要把这句话发给 DSH Worker 吗？</p><div class="scope"><div>发往 DeepSeek · 仅一次文本调用，可能计费</div><details><summary>核对本次发送内容</summary><div class="payload">${sample}</div><p>本例没有附带记忆、历史或附件。</p><div class="actions"><button class="primary" data-next="work">同意本次</button><button data-next="cancelled">不发送</button></div></details></div></div>`;
+  if(step==='work')return lead+'<p class="state">DSH 正在整理这句话。</p>'+history()+'</div>';
+  if(step==='cancelled')return lead+'<p>已取消，没有把这句话发给 DSH。</p>'+history()+'</div>';
+  if(step==='failed')return lead+'<p>这次没拿到有效答复，没有自动重试。</p><button data-next="review">重新准备本次请求</button>'+history()+'</div>';
+  return lead+`<p class="answer">${answer}</p><div class="meta">由 DSH Worker 处理</div>${history()}</div>`;
+}
+function render(){
+  document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===mode));
+  document.querySelectorAll('[data-step]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.step===step));
+  document.getElementById('caption').textContent=`${mode==='before'?'当前结构示意':'推荐方案'} · ${names[step]}`;
+  document.getElementById('stream').innerHTML=mode==='before'?before():after();
+  document.getElementById('placeholder').textContent=mode==='before'?'交给 Mori 一件事…':step==='answer'?'接着问 Mori，例如：再短一点…':'发消息给 Mori…';
+  document.getElementById('note').textContent=mode==='before'?'示意：一次点击授权也会占一条用户发言。实际消息是否立即发布，仍取决于 Outbox。':'推荐：只有你写的话才是用户气泡。此处“已回答”指正文已发布，不演示假流式输出。';
+}
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.mode)mode=b.dataset.mode;if(b.dataset.step||b.dataset.next)step=b.dataset.step||b.dataset.next;render();if(b.dataset.next)document.querySelector('[data-step][aria-pressed=true]')?.focus()});
+render();
+</script>
+</body>
+</html>

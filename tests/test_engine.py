@@ -25,6 +25,32 @@ class CoreTests(unittest.TestCase):
         with self.e.tx():
             self.e.external(dict(kind="mail.in", source="mailbox", key=key or uuid.uuid4().hex, text=body, **kw))
 
+    @patch("relay.adapters.available", return_value=True)
+    def test_legacy_dsh_transcript_in_digest_and_context_without_db_rewrite(self, _):
+        leaked = "我先检查。\n<｜｜DSML｜｜ calls>\n<｜｜DSML｜｜ invoke name=\"demo\">"
+        self.cmd("settings", limit=0)
+        self.cmd("chat", text="@dsh 测试问题")
+        self.cmd("decision", id=1, choice="approve")
+        self.e.claim()
+        with self.e.tx():
+            self.e.finish(1, leaked, True)  # Simulate a successful delivery from the old adapter.
+            eid = self.e.event("mail.in", "另一封来信", "source:mail", "other", "thread")
+            self.e.emit(eid, "result", "另一封来信", "digest")
+            self.e.q("UPDATE follows SET due=? WHERE kind='digest'", self.time)
+        self.e.tick()
+        state = self.e.state()
+        self.assertEqual(state["tickets"][0]["stage"], "no_answer")
+        self.assertIn("没有交付有效答复", state["tickets"][0]["result"])
+        self.assertTrue(all("DSML" not in r["body"] for r in state["outbox"]+state["inbox"]))
+        self.assertIn("另一封来信", next(o["body"] for o in state["outbox"] if o["body"].startswith("本次简报")))
+        self.assertEqual(self.e.ticket(1)["result"], leaked)
+        self.assertIsNone(self.e.claim())
+        self.cmd("chat", text="@dsh 下一个问题")
+        self.assertNotIn("DSML", self.e.ticket(2)["prompt"])
+        self.cmd("chat", ticket=1, text="请再回答一次")
+        self.assertNotIn("DSML", self.e.ticket(1)["prompt"])
+        self.assertEqual(self.e.ticket(1)["stage"], "approval")
+
     def test_timer_atomic_replay_and_catchup(self):
         request = {"text": "1分钟后提醒我带文件", "request_id": "msg-1"}
         self.e.command("chat", request)
@@ -156,7 +182,7 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(row["due"],1775653200)
         self.assertEqual(len(self.e.state()["inbox"]),1)
 
-    @patch("relay.adapters.available", side_effect=lambda a:a=="local")
+    @patch("relay.adapters.available", side_effect=lambda a, config=None:a=="local")
     def test_budget_promotion_keeps_one_inflight_assignment(self,_):
         self.cmd("chat",text="帮我整理季度复盘的框架")
         t=self.e.claim()

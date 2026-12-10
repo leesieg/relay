@@ -16,8 +16,11 @@ from .engine import Engine
 
 WEB = Path(__file__).with_name("web")
 ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
+          "/conversation.js": ("conversation.js", "text/javascript"),
           "/calendar.js": ("calendar.js", "text/javascript"), "/visual.js": ("visual.js", "text/javascript"),
           "/base.css": ("base.css", "text/css"), "/app.css": ("app.css", "text/css")}
+for mark in ("dsh.png", "devin.svg", "openai.svg", "grok.svg", "claude-code.svg", "ollama.svg"):
+    ASSETS["/marks/" + mark] = ("marks/" + mark, "image/png" if mark.endswith(".png") else "image/svg+xml")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -29,8 +32,8 @@ class Handler(BaseHTTPRequestHandler):
     def respond(self, code, data, mime="application/json", etag=None):
         body = data if isinstance(data, bytes) else json.dumps(data, ensure_ascii=False).encode()
         self.send_response(code)
-        self.send_header("Content-Type", mime + "; charset=utf-8")
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Type", mime if mime.startswith("image/") else mime + "; charset=utf-8")
+        self.send_header("Cache-Control", "private, max-age=86400" if mime.startswith("image/") else "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
@@ -59,7 +62,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/state":
             engine = self.server.engine
             with engine.lock:
-                tag = f'"{self.server.session[:8]}-{engine.midnight()}-{engine.db.total_changes}"'
+                tag = f'"{self.server.session[:8]}-{engine.midnight()}-{engine.db.total_changes}-{engine.dsh.revision}"'
                 cached = self.headers.get("If-None-Match")==tag
                 state = None if cached else engine.state()
             if cached:
@@ -91,6 +94,18 @@ class Handler(BaseHTTPRequestHandler):
             if source:
                 with engine.tx():
                     engine.external(d)
+            elif self.path == "/api/credentials/dsh":
+                # No command ledger, chat event, or retry payload for secrets.
+                if d.get("op") == "verify":
+                    engine.dsh.verify()
+                else:
+                    with engine.lock:
+                        if d.get("op") == "save":
+                            engine.dsh.save(d.get("key"))
+                        elif d.get("op") == "forget":
+                            engine.dsh.forget()
+                        else:
+                            raise ValueError("未知的凭据操作。")
             elif self.path == "/api/displayed":
                 engine.displayed(d.get("ids"))
             elif self.path.startswith("/api/"):
@@ -116,7 +131,7 @@ def worker(engine, stop, tick=False):
                 job = engine.claim()
                 if job:
                     try:
-                        result = actions.perform(job["prompt"]) if job["agent"]=="action" else adapters.generate(job["agent"], job["prompt"])
+                        result = actions.perform(job["prompt"]) if job["agent"]=="action" else adapters.generate(job["agent"], job["prompt"], engine.dsh)
                         ok = True
                     except (ValueError, OSError) as exc:
                         result, ok = str(exc), False

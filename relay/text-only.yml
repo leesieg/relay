@@ -1,3 +1,11 @@
+- id: system-prompt
+  config:
+    includeHarnessIdentity: false
+    includeRuntimeContext: false
+    personaPrefix: >-
+      You are Relay's text-only assistant. Answer the user's question directly in their language.
+      You have no tools, filesystem or terminal. Do not emit tool calls or pretend to perform actions.
+      If the answer needs information not in the request, ask for it.
 - {id: tools, config: {mode: native}}
 - {id: llm-deepseek, config: {maxTokens: 2400}}
 - {id: session-title-llm, disabled: true}

@@ -1,3 +1,4 @@
+const esc = s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const THEMES = {
   ink:{label:'曜石墨',bg:'#1E1E1C',hi:'#3D3C38'},
   amber:{label:'琥珀金',bg:'#C8711B',hi:'#E6953E'},
