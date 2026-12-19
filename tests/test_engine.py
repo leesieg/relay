@@ -243,3 +243,105 @@ class CoreTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"不能重放"):
             self.cmd("decision",id=t["id"],choice="retry")
         self.assertIsNone(self.e.claim())
+
+    def test_empty_maintenance_never_spends_the_last_alert(self):
+        self.cmd("settings", limit=1)
+        for kind in ("sweep", "digest"):
+            with self.e.tx():
+                self.e.q("UPDATE follows SET due=? WHERE kind=?", self.time, kind)
+            self.e.tick()
+            self.assertEqual(self.e.state()["used"], 0)
+            self.assertFalse(self.e.rows("SELECT id FROM outbox WHERE exit!='silent'"))
+        with self.e.tx():
+            self.e.external(dict(kind="calendar.change", source="test", key="m",
+                                 text="会议即将开始", due=self.time+600))
+        self.assertEqual(self.e.state()["outbox"][-1]["exit"], "send")
+
+    def test_sweep_and_digest_keep_real_mail_only(self):
+        self.source("只有这封信")
+        with self.e.tx():
+            self.e.q("UPDATE follows SET due=? WHERE kind IN ('sweep','digest')",self.time)
+        self.e.tick()
+        sent = self.e.rows("SELECT body FROM outbox WHERE published IS NOT NULL AND exit='send'")
+        self.assertEqual(sent, [{"body":"本次简报\n\n只有这封信"}])
+        self.assertEqual(self.e.state()["used"], 0)
+
+    @patch("relay.adapters.available", return_value=True)
+    def test_same_result_for_two_attempts_is_delivered_twice_but_alerts_deduplicate(self, _):
+        for args in ({"text":"@gpt 检查"}, {"ticket":1, "text":"请重新核对"}):
+            self.cmd("chat", **args)
+            self.cmd("decision", id=1, choice="approve")
+            self.e.claim()
+            with self.e.tx():
+                self.e.finish(1, "没有差异", True)
+        self.assertEqual([r["replies"][0]["status"] for r in self.e.state()["conversation"]], ["answer"]*2)
+        with self.e.tx():
+            for i in range(2):
+                self.e.external(dict(kind="calendar.change",source="测试",key=str(i),thread="m",
+                                     text="同一通知",due=self.time+300))
+        self.assertEqual([o["exit"] for o in self.e.state()["outbox"][-2:]], ["send","silent"])
+
+    def restart(self):
+        self.e.db.close()
+        self.e = Engine(self.home.name, lambda: self.time)
+
+    @patch.dict("os.environ", {"DEEPSEEK_BASE_URL":""})
+    @patch("relay.adapters.available", return_value=True)
+    def test_gateway_change_invalidates_pending_and_queued_approvals(self, _):
+        for text in ("@dsh 已批准", "@dsh 正在核对"):
+            self.cmd("chat", text=text)
+        self.cmd("decision",id=1,choice="approve")
+        old = self.e.one("SELECT id FROM inbox WHERE ticket=2 AND outcome='需要你'")["id"]
+        with patch.dict("os.environ", {"DEEPSEEK_BASE_URL":"https://gateway.invalid/private-route?key=private-value"}):
+            self.restart()
+            self.assertIsNone(self.e.claim())
+            self.assertEqual(self.e.ticket(1)["stage"], "failed")
+            with self.assertRaises(ValueError):
+                self.cmd("decision",id=2,choice="approve",review=old)
+            self.assertIn("gateway.invalid", self.e.state()["tickets"][1]["review_text"])
+            self.assertNotIn("private-value", "\n".join(self.e.db.iterdump()))
+            self.assertNotIn("private-route", str(self.e.state()))
+            self.cmd("decision",id=2,choice="approve")
+            self.restart()
+            self.assertEqual(self.e.claim()["id"],2)
+            self.cmd("decision",id=1,choice="retry")
+            self.cmd("decision",id=1,choice="approve")
+            with patch.dict("os.environ", {"DEEPSEEK_BASE_URL":"https://gateway.invalid/new-route"}):
+                self.assertIsNone(self.e.claim())
+
+    @patch("relay.adapters.available", return_value=True)
+    def test_legacy_model_approvals_require_fresh_consent(self, _):
+        self.cmd("chat",text="@gpt 已批准")
+        self.cmd("chat",text="@gpt 等待批准")
+        self.cmd("decision",id=1,choice="approve")
+        old = self.e.one("SELECT id FROM inbox WHERE ticket=2 AND outcome='需要你'")["id"]
+        with self.e.tx():
+            self.e.q("DROP TABLE reviews")
+        self.restart()
+        self.assertIsNone(self.e.claim())
+        with self.assertRaises(ValueError):
+            self.cmd("decision",id=2,choice="approve",review=old)
+        self.cmd("decision",id=2,choice="approve")
+        self.assertEqual(self.e.claim()["id"],2)
+
+    @patch("relay.adapters.available", return_value=True)
+    def test_approved_input_survives_edits_followups_and_restart(self, _):
+        self.cmd("settings",instructions="仅第一轮使用的指令")
+        self.cmd("chat",text="@gpt 总结",attachment={"name":"报告.txt","body":"开头"+"x"*5000})
+        original=self.e.ticket(1)["prompt"]
+        review=self.e.state()["inbox"][-1]["id"]
+        self.cmd("decision",id=1,choice="approve")
+        self.assertEqual(self.e.claim()["prompt"],original)
+        self.cmd("settings",instructions="改写")
+        self.cmd("chat",ticket=1,text="追加",attachment={"name":"修改.txt","body":"第二份正文"})
+        with self.e.tx():
+            self.e.finish(1,"已完成",True)
+        second=self.e.state()["inbox"][-1]["id"]
+        self.cmd("decision",id=1,choice="approve")
+        self.restart()
+        self.assertEqual(self.e.review(review)["prompt"],original)
+        self.assertEqual(self.e.review(review)["attempt"],1)
+        self.assertIn("第二份正文",self.e.review(second)["prompt"])
+        self.assertEqual(self.e.review(second)["prompt"],self.e.claim()["prompt"])
+        self.assertEqual(self.e.review(second)["attempt"],2)
+        self.assertIsNone(self.e.review(99999))

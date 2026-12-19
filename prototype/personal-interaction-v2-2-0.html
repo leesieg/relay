@@ -1,0 +1,527 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Mori · 交互评审 v2.2.0</title>
+<style>
+:root{--bg:#f6f5f1;--paper:#fff;--ink:#141413;--sub:#52514e;--dim:#686962;--line:#dedfd9;--teal:#175851;--amber:#b1511e;--measure:708px}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.62 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.01em;-webkit-font-smoothing:antialiased}
+button,input,textarea{font:inherit;color:inherit;letter-spacing:inherit}
+button{cursor:pointer;border:0;background:none;min-height:44px;min-width:44px;padding:0 12px;display:inline-flex;gap:8px;align-items:center;justify-content:center;border-radius:12px;transition:background .16s,color .16s}
+button:hover{background:#1617120d}
+button:active{transform:translateY(1px)}
+button:disabled{cursor:default;transform:none}
+button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible,[tabindex]:focus-visible{outline:3px solid #3b8a83;outline-offset:2px}
+button svg{flex:none}
+svg{display:block}
+.ic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linejoin:round;stroke-linecap:round}
+[hidden]{display:none!important}
+h1,h2,h3,p,figure,blockquote{margin:0}
+h1,h2,h3,strong,b{font-weight:600}
+p{overflow-wrap:anywhere}
+small,.meta{font-size:13px;line-height:1.6;color:var(--dim)}
+.shell{display:grid;height:100vh;height:100dvh;grid-template-rows:auto minmax(0,1fr) auto}
+header,nav,.id,.row,.action,.brand,.when,.dock,.reply,.file,.sheethead,.headend{display:flex;align-items:center}
+header{padding:14px clamp(20px,4.1vw,72px);justify-content:space-between;gap:8px}
+.brand{padding:0 5px 0 0;gap:10px;font-size:23px;font-weight:670;letter-spacing:-.045em}
+.brand:hover{background:none}
+.mori{width:39px;height:42px;color:var(--ink);flex:none}
+.dot{fill:var(--amber)}
+body.settled .dot{fill:#91948d}
+.preview{color:var(--dim);font-size:13px;gap:4px;padding:0 10px;margin-left:8px}
+.preview .ic{width:15px}
+nav{gap:7px}
+nav button{font-size:15px;position:relative}
+nav button .ic{width:19px}
+.icon{padding:0;width:44px;border-radius:50%}
+#progress.pending:after{content:"";position:absolute;background:var(--amber);height:6px;width:6px;top:7px;right:4px;border-radius:50%}
+.cut{height:18px;width:1px;background:#d9dad4;margin:0 5px}
+.avatar{width:32px;height:32px;border-radius:50%;background:#e2e5dc;color:#404938;display:grid;place-items:center;font-size:14px;font-weight:550}
+main{min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:0 24px;scroll-padding:20px}
+.read,.base{width:min(100%,var(--measure));margin:auto}
+.read{min-height:100%;display:flex;flex-direction:column;justify-content:center;gap:26px;padding:24px 0 28px}
+.earlier{display:flex;align-items:center;justify-content:flex-end;gap:12px}
+.bubble{background:#eaeae4;padding:13px 19px;border-radius:21px 21px 5px 21px;font-size:16px;line-height:1.65;max-width:86%;white-space:pre-wrap;margin-left:auto}
+.earlier .bubble{margin-left:0}
+.when{gap:16px;color:var(--dim);font-size:12px;letter-spacing:.04em}
+.when:before,.when:after{content:"";height:1px;flex:1;background:var(--line)}
+.reply{align-items:flex-start;gap:16px}
+.reply .mori{width:36px;height:40px;margin-top:-4px}
+.body{flex:1;min-width:0}
+h1{font-size:clamp(21px,1.9vw,26px);line-height:1.42;letter-spacing:-.034em;text-wrap:pretty}
+.answer>p{font-size:16px;color:#3a3b37;line-height:1.8;margin-top:10px}
+.ticket{position:relative;isolation:isolate;overflow:hidden;border-radius:18px;margin:20px 0 18px;background:#e3efed;color:#143e42;box-shadow:inset 0 0 0 1px #224c5110;min-height:164px}
+.sea{position:absolute;inset:auto 0 0 auto;width:56%;height:auto;max-height:100%;z-index:-1}
+.print{position:relative;padding:22px 26px 20px}
+.route{font-size:17px;font-weight:610;display:flex;align-items:center;gap:10px}
+.route svg{width:27px}
+.route time{color:#416364;font-size:13px;font-weight:460;margin-left:4px;padding-left:15px;border-left:1px solid #b4cecb}
+.clocks{display:flex;align-items:center;gap:14px;margin-top:14px;letter-spacing:-.04em}
+.clocks s{font-size:25px;color:#547372;text-decoration-thickness:1px}
+.clocks b{font-size:40px;font-weight:580;line-height:1.18;letter-spacing:-.04em}
+.clocks svg{width:24px;height:24px;color:#547372}
+.source{font-size:13px;color:#385e5f;display:flex;gap:7px;align-items:center;margin-top:7px}
+.source .ic{width:16px;height:16px}
+.action{flex-wrap:wrap;gap:6px;margin-top:18px}
+.action button{font-size:14px;font-weight:510;padding:0 15px}
+button.primary{background:var(--ink);color:white;border-radius:13px;padding:0 19px}
+button.primary:hover,.send:hover{background:#353532}
+button.light{color:#41443e}
+button.link{color:var(--teal);font-size:14px;gap:5px}
+button.link .ic{width:16px}
+.action .away{margin-left:auto;padding:0 8px;color:var(--sub);font-size:13px}
+.answer{padding-bottom:5px}
+.settled .ticket{min-height:88px;margin-block:14px}
+.settled .ticket .print{padding:15px 20px}
+.settled .ticket .clocks{display:none}
+.settled .ticket .sea{width:42%;max-height:100%}
+.settled .ticket .source:after{content:"07:40 出发";font-weight:580}
+.settled #headline{font-size:19px;line-height:1.6}
+.settled .action{margin-top:8px}
+.settled .done{font-size:15px}
+@media(max-width:540px){.settled .ticket .print{padding:15px 13px}.settled .ticket .sea{width:38%;right:0}}
+.done{margin-top:15px;border-left:2px solid #7fa89c;padding:3px 0 3px 14px;color:var(--teal);font-size:15px}
+footer{padding:12px 24px max(24px,env(safe-area-inset-bottom))}
+.dock{padding:12px 13px;gap:7px;background:var(--paper);border:1px solid #d5d7d0;box-shadow:0 3px 6px #24281904,0 9px 26px #24281908;border-radius:26px}
+.dock:focus-within{border-color:#778c86;box-shadow:0 3px 14px #1f35240b}
+textarea{background:transparent;flex:1;min-width:0;min-height:26px;resize:none;border:0;font-size:16px;line-height:26px;max-height:110px;padding:0;display:block}
+textarea:focus-visible{outline:none}
+textarea::placeholder{color:#787972}
+#scope{gap:5px;font-size:13px;color:var(--dim);padding:0 9px}
+#scope .ic{width:16px}
+.send{background:var(--ink);color:#fff}
+.send:disabled{background:#eeefeb;color:#888b83}
+.send .ic{stroke-width:2;width:22px;height:22px}
+.note{display:block;text-align:center;font-size:12px;color:var(--dim);margin:13px auto 0}
+#extra{display:grid;gap:18px}
+#extra:empty{display:none}
+#extra p{white-space:pre-wrap}
+.newline{padding:1px 0 6px}
+dialog{position:fixed;inset:0 0 0 auto;margin:0;width:min(456px,100%);height:100%;max-height:100%;max-width:100%;padding:0;border:0;color:inherit;background:#fff;box-shadow:-14px 0 70px #1622200c}
+dialog[open]{display:flex;flex-direction:column;animation:slide .2s ease-out}
+dialog::backdrop{background:#15211f35}
+@keyframes slide{from{transform:translateX(16px);opacity:.7}}
+.sheethead{gap:10px;padding:18px 21px;border-bottom:1px solid #eeefec}
+h2{font-size:20px;letter-spacing:-.02em;flex:1}
+#back[hidden]+h2{padding-left:10px}
+#panel{padding:26px 30px max(38px,env(safe-area-inset-bottom));overflow-y:auto;overscroll-behavior:contain}
+#panel p{font-size:15px;line-height:1.78;color:#40413c;margin:0 0 15px}
+#panel p.meta{color:var(--dim);font-size:13px}
+#panel h3{font-size:15px;margin:26px 0 8px}
+#panel h3:first-child{margin-top:0}
+#panel h3.feature{margin:0 0 12px;font-size:21px;line-height:1.45;letter-spacing:-.02em}
+#panel .action{margin:15px 0}
+.row{gap:13px;border-bottom:1px solid #ebede8;width:100%;padding:16px 1px;text-align:left;justify-content:flex-start;border-radius:0;line-height:1.52}
+.row:hover{background:#f6f6f2}
+.row>span{min-width:0;flex:1}
+.row b,.row small{display:block;overflow-wrap:anywhere}
+.row b{font-size:15px;font-weight:540}
+.row small{margin-top:4px}
+.row>.ic{color:var(--sub)}
+.row .chev{width:16px;color:#81857b}
+#panel .row:last-child{border:0}
+blockquote{background:#f4f5f0;border-radius:12px;font-size:15px;line-height:1.8;padding:15px 17px;margin:12px 0 18px;white-space:pre-wrap;overflow-wrap:anywhere}
+#panel .hint{background:#f2f6f3;color:#2a554f;border-radius:14px;padding:16px;margin:12px 0 18px;font-size:14px}
+#panel .rule{height:1px;background:var(--line);margin:25px 0}
+#panel .week{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin:14px 0 26px}
+.week button{padding:9px 0;min-width:0;flex-direction:column;gap:3px;color:var(--sub);font-size:13px;position:relative}
+.week b{font-size:16px}
+.week button.selected{background:#193f3c;color:#fff}
+.week button.has:after{content:"";position:absolute;bottom:4px;width:4px;height:4px;border-radius:50%;background:currentColor}
+.event{display:grid;grid-template-columns:60px 1fr;gap:14px;align-items:start;margin:22px 0}
+.event>b{font-size:17px;line-height:1.4}
+.event div{padding-left:15px;border-left:3px solid #a4b8b0}
+.event div.local{border-color:#236962}
+.event small{display:block;margin-top:4px}
+.file{background:#f7f7f3;border:1px solid #e3e4dc;gap:14px;padding:18px;border-radius:16px;margin:12px 0 27px}
+.file .ic{width:32px;height:38px;color:#29645b}
+.file small{display:block}
+.receipt{width:100%;border-collapse:collapse;margin-bottom:16px}
+.receipt td,.receipt th{padding:11px 0;font-weight:400;border-bottom:1px solid #edeee9;text-align:left}
+.receipt td{text-align:right}
+.receipt tr:last-child>*{font-weight:620;border-bottom:0}
+label{display:flex;align-items:flex-start;gap:12px;padding:13px 0;min-height:44px}
+label input{width:18px;height:18px;accent-color:var(--teal);flex:none}
+label small{display:block;margin:3px 0 0}
+#search{padding:12px 14px;width:100%;border-radius:12px;background:#f5f5f2;border:0;min-height:46px;font-size:16px;margin-bottom:12px}
+#ann{position:fixed;bottom:140px;left:50%;width:max-content;max-width:90%;transform:translateX(-50%);background:#252824;color:#fff;border-radius:12px;font-size:14px;box-shadow:0 8px 30px #15211f15}
+#ann:not(:empty){padding:12px 18px}
+@media(max-height:790px){header{padding-block:10px}.read{gap:19px;padding:16px 0}footer{padding-top:8px;padding-bottom:max(15px,env(safe-area-inset-bottom))}.ticket{margin-block:15px}.action{margin-top:14px}.note{margin-top:9px}}
+@media(max-width:700px){
+header{padding:9px 12px;gap:0}.brand{gap:6px;font-size:20px}.brand .mori{width:32px;height:36px}.preview{margin:0;padding:0 5px;font-size:12px}.wide,.cut,nav button .navicon{display:none}
+nav{gap:0}nav button{padding:0 7px;font-size:14px}nav button .ic{width:18px}#progress.pending:after{right:0;top:9px;width:5px;height:5px}
+main{padding:0 16px}.read{gap:20px;padding:16px 0 22px}
+.earlier{justify-content:flex-start;flex-direction:column;align-items:end;gap:6px}.earlier small{font-size:12px;margin-right:6px}
+.bubble{font-size:15px;padding:11px 15px;max-width:92%}
+.reply{display:block}.reply>.mori{width:29px;height:32px;margin:-1px 10px 0 0;float:left}
+h1{font-size:20px;line-height:1.5;text-wrap:wrap}.answer>p{font-size:15px}
+.ticket{margin:15px 0;min-height:144px;clear:both}.print{padding:17px 18px}.route{font-size:15px;gap:7px}.route time{font-size:12px;padding-left:9px}
+.sea{width:55%;right:-5%}.clocks{gap:8px;margin-top:12px}.clocks s{font-size:20px}.clocks b{font-size:31px}.clocks .ic{width:18px}.source{font-size:12px}
+.action{margin-top:13px;gap:4px}.action button,.action .away{padding:0 9px;font-size:13px}.action .primary{padding:0 13px}.action .away{padding:0 4px}
+footer{padding:8px 16px max(12px,env(safe-area-inset-bottom))}.dock{padding:8px;gap:2px;border-radius:22px}.note{margin-top:9px;font-size:11px}#scope{min-width:44px;padding:0 5px}.sheethead{padding:12px 14px}
+#panel{padding:22px 22px 38px}#panel .week{grid-template-columns:repeat(3,1fr)}
+.week button:not(.near){display:none}.newline{clear:both}
+}
+@media(max-width:365px){header{padding-inline:8px}.preview .ic{display:none}.brand{font-size:18px;gap:4px;padding:0}.avatar{width:28px;height:28px}nav button{padding:0 5px}.action .away{margin-left:0}.sea{width:52%;right:-6%}.clocks{gap:6px}.clocks b{font-size:28px}.print{padding:16px 13px}#panel{padding-inline:16px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">
+<defs>
+<symbol id="ink" viewBox="0 0 48 52">
+<circle cx="29" cy="4" r="3.2" class="dot"/>
+<g transform="rotate(-7 23 30)">
+<path fill="#1e1e1c" d="M24 10C38 10 44 16 45 29C46 43 38 48 25 49C9 50 3 44 3 31C3 16 9 10 24 10Z"/>
+<path fill="#393934" d="M7 26Q6 12 24 12Q35 11 39 18Q24 11 13 20Z"/>
+<path fill="none" stroke="#53534e" d="M11 44Q21 50 35 45"/>
+</g>
+<g fill="#faf8f3"><rect x="16" y="23" width="5.4" height="12.4" rx="2.7"/><rect x="29" y="22.5" width="5.4" height="12.4" rx="2.7"/></g>
+</symbol>
+<symbol id="progressIcon" viewBox="0 0 24 24"><path d="M13 3a9 9 0 1 1-10 10M3.5 9l1-2M7 4.5l2-1M8 12l3 3 6-6"/></symbol>
+<symbol id="cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4M17 3v4M3 10h18M7 14h3M14 14h3M7 17h3"/></symbol>
+<symbol id="lens" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></symbol>
+<symbol id="shield" viewBox="0 0 24 24"><path d="M12 2l8 3v7c0 6-8 10-8 10S4 18 4 12V5Z"/><path d="m8 12 3 3 5-6"/></symbol>
+<symbol id="memory" viewBox="0 0 24 24"><path d="M12 21c0-8-3-9-9-9 6-1 9-3 9-10 1 7 3 9 9 10-6 0-8 1-9 9Z"/></symbol>
+<symbol id="bell" viewBox="0 0 24 24"><path d="M4 17h16l-2-4V9a6 6 0 0 0-12 0v4ZM10 20q2 2 4 0"/></symbol>
+<symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+<symbol id="paper" viewBox="0 0 24 24"><path d="M6 2h8l5 5v13q0 2-2 2H6q-2 0-2-2V4q0-2 2-2Zm7 0v6h6M8 12h7M8 16h5"/></symbol>
+<symbol id="add" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></symbol>
+<symbol id="up" viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></symbol>
+<symbol id="right" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol>
+<symbol id="next" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+<symbol id="prev" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+<symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="cross" viewBox="0 0 24 24"><path d="m6 6 12 12m0-12L6 18"/></symbol>
+<symbol id="link" viewBox="0 0 24 24"><path d="m9 15 6-6m-4-3 2-2a5 5 0 0 1 7 7l-2 2m-5 5-2 2a5 5 0 0 1-7-7l2-2"/></symbol>
+<symbol id="rotate" viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1 6M4 4v6h6"/></symbol>
+</defs>
+</svg>
+<div class="shell">
+<header>
+<div class="id">
+<button class="brand" data-go="latest" aria-label="Mori，回到最新消息"><svg class="mori" aria-hidden="true"><use href="#ink"/></svg>Mori</button>
+<button class="preview" data-open="preview" aria-label="交互预览与重置"><span><span class="wide">交互</span>预览</span><svg class="ic" aria-hidden="true"><use href="#down"/></svg></button>
+</div>
+<nav aria-label="常用入口">
+<button id="progress" class="pending" data-open="progress"><svg class="ic navicon" aria-hidden="true"><use href="#progressIcon"/></svg>进展</button>
+<button data-open="calendar"><svg class="ic navicon" aria-hidden="true"><use href="#cal"/></svg>日程</button>
+<span class="cut"></span>
+<button class="icon" data-open="search" aria-label="搜索" title="搜索"><svg class="ic" aria-hidden="true"><use href="#lens"/></svg></button>
+<button class="icon" data-open="me" aria-label="我的" title="我的"><span class="avatar">林</span></button>
+</nav>
+</header>
+<main id="stream" aria-label="与 Mori 的消息" tabindex="0">
+<div class="read">
+<div class="earlier" id="request"><small>昨天 20:16</small><p class="bubble">周六去青岛，时间变了跟我说一声。</p></div>
+<div class="when">今天 17:32</div>
+<article class="reply">
+<svg class="mori" role="img" aria-label="Mori"><use href="#ink"/></svg>
+<div class="body">
+<h1 id="headline" tabindex="-1">周六去青岛的日程提前了 40 分钟。</h1>
+<figure class="ticket" aria-label="飞书日历里的出发时间从 08:20 提前到 07:40">
+<svg class="sea" viewBox="0 0 372 180" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" preserveAspectRatio="xMaxYMax meet">
+<!-- 青岛栈桥与回澜阁 -->
+<circle cx="252" cy="64" r="40" fill="#fffcdf"/>
+<path fill="#f7fbf7" d="M108 72q10-6 24-5 6-13 18-7 13-6 24 10l32 2zm135-36 37-3q15-14 24-4 16-8 27 5l38 2z"/>
+<path d="M36 126q35-14 47-12l32-13 22 5 20-8 15 1 30-9 40 8 31-19 24 5 31-13 52-8v72Z" fill="#bad6d1"/>
+<path d="M120 126q32-20 56-16l21-7 42 8 55-16 23 2 28-15 34-9v61z" fill="#92bdb8"/>
+<path d="M0 131h372v49H62l-38-4 34-4-31-2 70-4-67-3 26-3-32-6 41-2-47-6 81-4-75-4 37-2Z" fill="#a6d3cc"/>
+<path fill="#f8f7e4" d="M199 132h79l-13 2h-40zm10 7h50l-26 2zm17 6h22l-4 2h-17zm-30 7 58-1-27 3zm18 8 41 1-39 1zm28 8h22l-7 2zm-50 7 42-1-6 2z"/>
+<g fill="#628e89"><path d="m275 116 27-15 70-9v49l-99-12Z"/><path d="M112 129h33v-9h11v-4h9v8h8v-10h9v5h16v11z"/></g>
+<g fill="#fff5db"><path d="M292 115V99h18v16zm20 2V97h14v20zm16-10V84h15v23zm20 1V95h22v13z"/></g>
+<g fill="#b2644a"><path d="m289 100 12-8 12 8zm20-2 10-6 11 6zm16-12 11-8 10 8zm20 10 13-9 15 9z"/></g>
+<path d="M235 139h137v14H235z" fill="#1b554f"/>
+<path d="M235 141h137" stroke="#f3ebd1" stroke-width="3" stroke-dasharray="16 4"/>
+<path d="M237 145h135" stroke="#a6d3cc" stroke-width="3" stroke-dasharray="16 4"/>
+<path d="M235 135h137" stroke="#235653" stroke-width="2"/>
+<path d="M244 134h132" stroke="#235653" stroke-width="7" stroke-dasharray="2 8"/>
+<g transform="translate(209,0)">
+<path d="M-69 149l18-5 13-9 33 1 38-2 9 6 19 3 17 8h-149z" fill="#355d59"/>
+<path d="M-33 137v-26h9V91h48v20h9v26z" fill="#fff3d7"/>
+<path d="M-23 95h47v13h-47zm-10 23h66v17h-66z" fill="#7d4028"/>
+<path d="M-22 100h44m-55 26h66" stroke="#f6d69a" stroke-width="7" stroke-dasharray="4 4"/>
+<path d="M-40 112q24-6 26-11h28q7 9 27 10l7-2q-3 7-18 9h-61q-13-1-17-9Z" fill="#9f4a30"/>
+<path d="M-48 109q11 3 23 1l25-4 28 4q14 2 20-1-4 6-17 6H-32q-12 0-16-6" fill="#533c2f"/>
+<path d="M-38 90Q-9 86 0 66 7 83 37 89l5-1q-4 7-16 8h-52q-10-1-16-8Z" fill="#b45536"/>
+<path d="M-42 88q9 4 23 1l19-3 20 3q13 2 22-1-6 6-18 6h-49q-10 0-17-6" fill="#683d2a"/>
+<path d="M0 60v8M-34 136h68" stroke="#633b26" stroke-width="3"/>
+<circle cy="63" r="2.5" fill="#543627"/>
+<g fill="#28615a"><circle cx="-39" cy="135" r="10"/><circle cx="-49" cy="132" r="8"/><circle cx="-54" cy="139" r="7"/><circle cx="37" cy="133" r="8"/><circle cx="48" cy="132" r="10"/></g>
+</g>
+<path d="M97 153h179m-151 4h39m108 0h67M65 164h67m37 2h27m85-1h32m-185 6h27" stroke="#508f89" fill="none" stroke-width="1.2"/>
+<path d="M287 180q4-15 23-15 4-15 25-13 5-19 19-18 4-14 18-16v62Z" fill="#336b62"/>
+<path d="M307 180q15-13 30-12 2-12 15-9 3-13 20-14v35Z" fill="#1d514b"/>
+<path d="M108 48q8-1 13 5 2-7 10-9m10-10q7 0 10 4 3-6 8-6m-15 49q6-1 10 3 2-5 8-6" stroke="#416964" stroke-width="2" fill="none" stroke-linecap="round"/>
+</svg>
+<div class="print">
+<div class="route">北京南 <svg viewBox="0 0 30 12" aria-hidden="true"><path d="M1 7h27l-5-4" stroke="currentColor" stroke-width="1.5" fill="none"/></svg> 青岛 <time datetime="2026-12-19">12 月 19 日　周六</time></div>
+<div class="clocks"><s>08:20</s><svg class="ic" aria-hidden="true"><use href="#right"/></svg><b>07:40</b></div>
+<div class="source"><svg class="ic" aria-hidden="true"><use href="#cal"/></svg>飞书日历</div>
+</div>
+</figure>
+<div class="answer" id="answer" aria-live="polite"></div>
+</div>
+</article>
+<div id="extra" aria-live="polite"></div>
+</div>
+</main>
+<footer><div class="base">
+<div class="dock">
+<button class="icon" data-open="more" aria-label="更多操作"><svg class="ic" aria-hidden="true"><use href="#add"/></svg></button>
+<textarea rows="1" id="draft" aria-label="对 Mori 说" placeholder="和 Mori 说点什么…" maxlength="1800"></textarea>
+<button id="scope" data-open="privacy" aria-label="数据与授权"><svg class="ic" aria-hidden="true"><use href="#shield"/></svg><span>仅本机</span></button>
+<button id="send" class="icon send" data-go="send" aria-label="在预览中发送" disabled><svg class="ic" aria-hidden="true"><use href="#up"/></svg></button>
+</div><small class="note">离线设计稿，用的是示例数据。输入只在本页显示。</small>
+</div></footer>
+</div>
+<dialog id="sheet" aria-labelledby="title">
+<div class="sheethead">
+<button class="icon" id="back" data-go="back" aria-label="返回"><svg class="ic" aria-hidden="true"><use href="#prev"/></svg></button>
+<h2 id="title"></h2>
+<button class="icon" data-go="close" aria-label="关闭"><svg class="ic" aria-hidden="true"><use href="#cross"/></svg></button>
+</div>
+<div id="panel"></div>
+</dialog>
+<div role="status" id="ann"></div>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const panel=$('panel'),sheet=$('sheet'),draft=$('draft');
+const icon=(name,c='')=>'<svg aria-hidden="true" class="ic '+c+'"><use href="#'+name+'"/></svg>';
+const btn=(key,text,cls='light')=>'<button class="'+cls+'" data-go="'+key+'">'+text+'</button>';
+const openBtn=(key,text,cls='link')=>'<button class="'+cls+'" data-open="'+key+'">'+text+'</button>';
+const row=(key,symbol,a,b='')=>'<button class="row" data-open="'+key+'">'+icon(symbol)+'<span><b>'+a+'</b>'+(b?'<small>'+b+'</small>':'')+'</span>'+icon('next','chev')+'</button>';
+const act=(...items)=>'<div class="action">'+items.join('')+'</div>';
+const heading=text=>'<h3>'+text+'</h3>';
+const p=(text,cls='')=>'<p class="'+cls+'">'+text+'</p>';
+const quote=text=>'<blockquote>'+text+'</blockquote>';
+const feature=text=>'<h3 class="feature">'+text+'</h3>';
+const trip='北京南到青岛';
+const ask='请核对两人周末预算。往返车票每人 640 元，住宿一晚共 480 元，餐费共 320 元，总计 2,080 元。';
+const initial=()=>({decision:'',review:false,day:19,isolated:false,query:'',watch:true});
+let state=initial(),stack=[],anchor=null,timeout;
+const time=()=>state.decision==='change'?'06:40':'07:20';
+const newDay=()=>'<div class="event"><b>'+time()+'</b><div class="local"><strong>提醒我出发</strong><small>Mori 本机提醒'+(state.decision==='change'?'，已提前 40 分钟':'')+'</small></div></div><div class="event"><b>07:40</b><div><strong>'+trip+'</strong><small>飞书日历，只读</small></div></div>';
+function render(){
+  const changed=state.decision==='change', pending=!state.decision;
+  $('progress').classList.toggle('pending',pending);
+  $('progress').setAttribute('aria-label',pending?'进展，有一项待决定':'进展');
+  document.body.classList.toggle('settled',!pending);
+  $('headline').textContent=pending?'周六去青岛的日程提前了 40 分钟。':'周六去青岛的提醒已确认。';
+  const why=openBtn('why',icon('link')+'查看依据','link away');
+  $('answer').innerHTML=pending?
+    '<p>你习惯提前一小时收到提醒。明早的本机提醒还定在 <b>07:20</b>，那时离出发只剩 20 分钟。</p>'+
+    act(btn('change','改到 06:40','primary'),btn('keep','保留 07:20'),why):
+    '<div class="done">'+(changed?'明早 06:40 提醒你出发。':'保留明早 07:20 的提醒。')+' 飞书日历未改动。</div>'+
+    act(openBtn('calendar',icon('cal')+'查看日程'),btn('undo','撤销'),why);
+  $('scope').innerHTML=icon('shield')+'<span>'+(state.isolated?'不关联':'仅本机')+'</span>';
+  $('scope').setAttribute('aria-label',(state.isolated?'仅本条不关联历史':'仅本机')+'，数据与授权');
+}
+const searchItems=()=>[
+  ['original','clock','周六去青岛，时间变了跟我说一声。','昨天 20:16 的原话'],
+  ['why','link','北京南到青岛，07:40 出发','飞书日历提前 40 分钟'],
+  ['calendar','bell',time()+' 提醒我出发','周六的本机提醒'],
+  ['budget','paper','青岛周末预算.rtf','两人共 2,080 元，查看明细'],
+  ['memory','memory','坐火车时，提前一小时提醒我','你确认过的偏好'],
+  ...(state.review?[['reviewed','paper','DSH 复核预算','已核对，金额一致']]:[])
+];
+function results(){
+  const q=state.query.trim().toLowerCase();
+  const r=searchItems().filter(item=>item.slice(2).join(' ').toLowerCase().includes(q));
+  return r.length?r.map(item=>row(...item)).join(''):p('没找到相关示例。试试“青岛”或“预算”。');
+}
+const titles={preview:'交互预览',progress:'进展',why:'提醒的依据',calendar:'日程',budget:'周末预算',review:'交给 DSH 复核',reviewed:'复核结果',search:'搜索',me:'我的',privacy:'数据与授权',memory:'记忆与偏好',apps:'连接的应用',original:'你的原话',more:'更多操作',watch:'留意出发时间',desktop:'桌面操作详情'};
+function body(key){
+  switch(key){
+  case 'preview':return feature('Mori 交互评审稿')+p('v2.2.0　虚构的周五，12 月 18 日','meta')+
+    p('试试下面三个场景。所有变化都留在当前页面，刷新即可复原。')+
+    row('why','link','Mori 为什么现在提醒我？','核对时间变更、原话和偏好')+
+    row('calendar','cal','明天几点提醒我？','区分本机提醒和外部日程')+
+    row('budget','paper','上一件事办好了吗？','查看交付，决定是否请外部助手复核')+
+    act(btn('reset',icon('rotate')+'重置示例','link'));
+  case 'progress':return (!state.decision?heading('等你决定')+row('why','bell','出发提前，提醒要一起改吗？','明早 07:20 建议改为 06:40'):'')+
+    (state.watch?heading('正在留意')+row('watch','clock','周六去青岛的出发时间','仅在有变化时提醒，明早 07:40 结束'):'')+
+    heading('已完成')+
+    (state.review?row('reviewed','paper','DSH 核对了周末预算','两人共 2,080 元，金额一致'):'')+
+    (state.decision?row('calendar','cal','明早 '+time()+' 提醒出发','本机提醒'):'')+
+    row('budget','paper','青岛周末预算.rtf','昨天 19:48　两人共 2,080 元');
+  case 'why':return feature('为什么建议 06:40？')+
+    p('飞书日历里，北京南到青岛的出发时间变了。这里看到的是日历里的安排，实际车次请以车票为准。')+
+    '<div class="event"><b>08:20</b><div><strong>原来的安排</strong><small>昨天 20:16 记录</small></div></div><div class="event"><b>07:40</b><div class="local"><strong>现在的安排</strong><small>今天 17:32 从飞书日历读到</small></div></div>'+
+    p('按你确认过的偏好，出发时间减去一小时，应该在 06:40 提醒你。','hint')+
+    row('memory','memory','坐火车提前一小时提醒','查看偏好来源')+
+    row('original','clock','时间变了跟我说一声','回看你昨天的原话')+
+    (state.decision?p('本机提醒已定在 '+time()+'。','hint')+act(openBtn('calendar','查看日程'),btn('undo','撤销决定')):
+      act(btn('change','改到 06:40','primary'),btn('keep','保留 07:20'))+p('只影响本机这一次提醒。','meta'));
+  case 'original':return p('昨天 20:16','meta')+quote('周六去青岛，时间变了跟我说一声。')+
+    row('watch','clock','留意这次出发时间',state.watch?'有变化时提醒':'已停止')+
+    act(btn('original','回到原话','link'));
+  case 'watch':return feature(state.watch?'有变化再告诉你':'已停止留意')+p('范围只包括飞书日历里周六从北京南去青岛的行程，到明早 07:40 为止。')+
+    p('停止留意不会取消 '+time()+' 的本机提醒。','hint')+
+    act(btn('watch',state.watch?'停止留意':'重新留意','primary'),openBtn('calendar','查看日程'));
+  case 'calendar':return feature('2026 年 12 月')+
+    '<div class="week" aria-label="本周">'+[14,15,16,17,18,19,20].map((d,i)=>'<button aria-label="12 月 '+d+' 日" aria-pressed="'+(d===state.day)+'" class="'+(d===state.day?'selected ':'')+(d>=18?'near ':'')+(d===19?'has':'')+'" data-day="'+d+'"><span>'+(d===18?'今':'一二三四五六日'[i])+'</span><b>'+d+'</b></button>').join('')+'</div>'+
+    (state.day===19?heading('明天，12 月 19 日')+newDay()+
+    (!state.decision?row('why','bell','要把提醒提前 40 分钟吗？','查看建议'):p('飞书日历保持原样。','meta')+act(btn('undo','撤销提醒决定','link'))):
+    p('这一天没有安排。')+act(btn('tomorrow','查看周六的安排','link')));
+  case 'budget':return feature('两人合计 2,080 元')+p('车票按两人往返计算，住宿和餐费已按合计数计入。')+
+    '<div class="file">'+icon('paper')+'<div><b>青岛周末预算.rtf</b><small>昨天 19:48　文件内容预览</small></div></div>'+
+    '<table class="receipt" aria-label="两人预算"><tbody><tr><th>往返车票　640 × 2</th><td>¥1,280</td></tr><tr><th>住宿一晚</th><td>¥480</td></tr><tr><th>餐费</th><td>¥320</td></tr><tr><th>合计</th><td>¥2,080</td></tr></tbody></table>'+
+    row('desktop','progressIcon','查看桌面操作详情','计算器、文本编辑')+
+    act(state.review?openBtn('reviewed','查看复核结果','primary'):openBtn('review','交给 DSH 复核','primary'),btn('cite','引用到输入框'));
+  case 'desktop':return feature('从计算到保存')+p('以下是交付详情的展示样例，本页没有操作你的电脑。','meta')+
+    heading('计算器')+quote('640 × 2 + 480 + 320 = 2,080')+
+    heading('文本编辑')+p('青岛周末预算.rtf 已保存，回读合计为 2,080 元。')+p('操作权限已结束，下一次使用需要重新确认。','hint');
+  case 'review':return feature('允许发送下面这段话吗？')+
+    p('DSH Worker 会通过 DeepSeek 独立复核，占用本页额度。只授权这一次，历史、文件和窗口画面都不会发送。')+
+    quote(ask)+p('这是离线演示，确认后只展示结果样式。','hint')+
+    act(btn('approve','仅发送这段话','primary'),btn('back','取消'));
+  case 'reviewed':return feature('核对一致，共 2,080 元。')+p('两人的往返车票是 1,280 元，加上 480 元住宿和 320 元餐费，合计正确。')+
+    p('DSH Worker 复核示例，未发生真实调用。','meta')+heading('这次允许发送的内容')+quote(ask)+act(btn('latest','回到最新消息','link'));
+  case 'me':return feature('小林')+p('示例个人空间','meta')+
+    row('apps','link','连接的应用','飞书日历、文档和群消息')+
+    row('memory','memory','记忆与偏好','坐火车时的提醒习惯')+
+    row('privacy','shield','数据与授权','本机、云端模型和桌面操作');
+  case 'memory':return feature('坐火车，提前一小时提醒。')+
+    p('12 月 5 日，你确认了这条偏好。','meta')+quote('以后坐火车，都提前一个小时提醒我。')+
+    p('这次用它来推算提醒时间。你保留原时间，也只会影响这次安排。')+
+    act(btn('edit','告诉 Mori 怎么改','primary'));
+  case 'apps':return p('以下是示例连接状态。只有日历参与了这次时间判断。','meta')+
+    heading('飞书日历')+p('只读。今天 17:32 发现周六出发时间发生变化。')+act(openBtn('why','查看这次使用的内容'))+
+    heading('飞书文档与群消息')+p('本次未使用。')+heading('通用日历与邮件')+p('尚未连接。');
+  case 'privacy':return feature('这条消息留在本机')+p('当前预览不会请求网络、保存输入或访问设备。')+
+    '<label><input id="isolate" type="checkbox" '+(state.isolated?'checked':'')+'><span>仅本条不关联历史<small>发送后自动恢复。正式版会在本机保留这条记录。</small></span></label>'+
+    heading('DeepSeek')+p('文字和窗口画面都未授权。两项分别确认。')+
+    heading('桌面操作')+p('当前没有操作权限。涉及计算器和测试文档时，另行确认范围。')+
+    heading('外部助手')+p('每次提交给 DSH 前，都可以检查原文并取消。')+act(btn('close','知道了','primary'));
+  case 'search':return '<input id="search" type="search" autocomplete="off" placeholder="搜原话、日程或文件" aria-label="搜索示例内容"><div id="results">'+results()+'</div>';
+  case 'more':return row('privacy','shield','仅本条不关联历史',state.isolated?'已开启':'在数据与授权里设置')+
+    row('budget','paper','引用已交付的文件','青岛周末预算.rtf')+row('apps','link','连接的应用','查看可用来源');
+  default:throw new Error('Unknown view');
+  }
+}
+function paint(focus){
+  const key=stack.at(-1);
+  $('title').textContent=titles[key];
+  $('back').hidden=stack.length<2;
+  panel.innerHTML=body(key);
+  panel.scrollTop=0;
+  if(!sheet.open)sheet.showModal();
+  if(key==='search')$('search').value=state.query;
+  const target=(focus&&panel.querySelector(focus))||$('search')||sheet.querySelector('[data-go="close"]');
+  target.focus({preventScroll:true});
+}
+function show(key){
+  if(!sheet.open){anchor=document.activeElement;stack=[]}
+  if(key==='calendar')state.day=19;
+  if(stack.includes(key))stack=stack.slice(0,stack.indexOf(key)+1);
+  else stack.push(key);
+  paint();
+}
+function closeSheet(){
+  if(sheet.open)sheet.close();
+  if(anchor&&anchor.isConnected)anchor.focus({preventScroll:true});
+  anchor=null;
+  stack=[];panel.replaceChildren();
+}
+function goBack(){
+  if(stack.length<2)return closeSheet();
+  const key=stack.pop();
+  paint('[data-open="'+key+'"]');
+}
+function notice(message){
+  clearTimeout(timeout);
+  $('ann').textContent=message;
+  timeout=setTimeout(()=>$('ann').textContent='',3200);
+}
+function changeDraft(){
+  draft.style.height='auto';
+  draft.style.height=Math.min(110,draft.scrollHeight)+'px';
+  $('send').disabled=!draft.value.trim();
+}
+function addDraft(value){
+  closeSheet();
+  if(!draft.value.includes(value))draft.value+=(draft.value?'\n':'')+value;
+  changeDraft();draft.focus();
+}
+function tail(){
+  closeSheet();
+  $('stream').scrollTop=$('stream').scrollHeight;
+}
+function output(value,mine=false){
+  const entry=document.createElement('div');
+  entry.className=mine?'':'reply newline';
+  if(!mine)entry.innerHTML='<svg class="mori" aria-label="Mori" role="img"><use href="#ink"/></svg>';
+  const content=document.createElement('p');
+  content.textContent=value;content.className=mine?'bubble':'body';
+  entry.appendChild(content);
+  $('extra').appendChild(entry);
+}
+function actOn(key){
+  switch(key){
+  case 'latest':tail();draft.focus();break;
+  case 'close':closeSheet();break;
+  case 'back':goBack();break;
+  case 'reset':
+    closeSheet();state=initial();$('extra').replaceChildren();draft.value='';changeDraft();render();
+    $('stream').scrollTop=0;notice('示例已重置');break;
+  case 'change':case 'keep':case 'undo':
+    state.decision=key==='undo'?'':key;
+    closeSheet();render();$('headline').focus({preventScroll:true});
+    $('answer').scrollIntoView({block:'nearest'});break;
+  case 'original':
+    closeSheet();$('stream').focus({preventScroll:true});$('request').scrollIntoView({block:'start'});break;
+  case 'tomorrow':state.day=19;paint('[data-day="19"]');break;
+  case 'watch':state.watch=!state.watch;paint('[data-go="watch"]');break;
+  case 'edit':addDraft('以后坐火车，请提前');break;
+  case 'cite':addDraft('关于《青岛周末预算》，');break;
+  case 'approve':
+    if(!state.review){
+      state.review=true;
+      output('DSH 复核示例 · 青岛周末预算\n两人合计 2,080 元，和文件里的数目一致。');
+      $('extra').lastElementChild.lastElementChild.insertAdjacentHTML('beforeend',act(openBtn('reviewed','查看复核内容'),openBtn('budget','回看预算')));
+    }
+    tail();$('stream').focus({preventScroll:true});break;
+  case 'send':
+    if(!draft.value.trim())break;
+    output(draft.value.trim(),true);
+    output((state.isolated?'这条不关联历史。':'')+'这里只预览消息排版，内容没有发送给模型。');
+    draft.value='';state.isolated=false;changeDraft();render();tail();draft.focus();break;
+  default:throw new Error('Unknown action');
+  }
+}
+document.addEventListener('click',e=>{
+  const target=e.target.closest('button');
+  if(!target){
+    if(e.target===sheet&&e.clientX<sheet.getBoundingClientRect().left)closeSheet();
+    return;
+  }
+  if(target.dataset.open)show(target.dataset.open);
+  if(target.dataset.go)actOn(target.dataset.go);
+  if(target.dataset.day){
+    state.day=Number(target.dataset.day);
+    paint('[data-day="'+state.day+'"]');
+  }
+});
+sheet.addEventListener('cancel',e=>{e.preventDefault();closeSheet()});
+panel.addEventListener('input',e=>{
+  if(e.target.id==='search'){state.query=e.target.value;$('results').innerHTML=results()}
+  if(e.target.id==='isolate'){state.isolated=e.target.checked;render()}
+});
+draft.addEventListener('input',changeDraft);
+draft.addEventListener('keydown',e=>{
+  if(e.key==='Enter'&&!e.isComposing&&!e.shiftKey&&e.keyCode!==229&&matchMedia('(pointer:fine)').matches){
+    e.preventDefault();actOn('send');
+  }
+});
+document.addEventListener('keydown',e=>{
+  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'&&!sheet.open){e.preventDefault();show('search')}
+});
+render();
+</script>
+</body>
+</html>

@@ -115,3 +115,13 @@ class HarnessContract(unittest.TestCase):
             self.assertIn("text-only",str(calls[0]["system"]))
             self.assertFalse(calls[0].get("tools"),"text-only DSH must not expose tools")
             self.assertLessEqual(calls[0]["max_tokens"],2400)
+
+
+class Destination(unittest.TestCase):
+    def test_last_moment_model_change_fails_before_network(self):
+        with patch.dict(os.environ,{"RELAY_GPT_MODEL":"first"}):
+            target=adapters.target("gpt")
+        with patch.dict(os.environ,{"RELAY_GPT_MODEL":"second"}), patch("relay.adapters.urlopen") as send:
+            with self.assertRaisesRegex(ValueError,"模型服务"):
+                adapters.generate("gpt","测试",approved_target=target)
+            send.assert_not_called()

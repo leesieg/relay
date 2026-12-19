@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Relay · Mori 的跨事项理解与主动跟进 v1.2.0</title>
+<style>
+:root{color-scheme:light;--ink:#162d41;--muted:#415d70;--line:#9bb1bf;--blue:#175488;--green:#006751;--purple:#654398}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:#f5f7f8;font:15px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:1140px;margin:auto;padding:28px 36px 20px}
+header,footer,.row,.cap{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+a{color:var(--blue);text-underline-offset:4px}
+nav{display:flex;gap:18px;font-size:14px}
+.mark{display:flex;gap:10px;align-items:center;font-weight:680;letter-spacing:.03em;font-size:14px}
+.mark svg{height:26px;width:26px}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(25px,3.2vw,37px);line-height:1.24;letter-spacing:-.025em;margin:22px 0 6px}
+.intro{color:var(--muted);font-size:16px;margin-bottom:20px}
+h2{font-size:18px;line-height:1.4}
+h3{font-size:17px;line-height:1.4}
+small,.hint{font-size:13px;color:var(--muted)}
+.shell{background:white;border:1.5px solid #9db9d0;border-radius:16px;padding:16px 20px}
+.shell h2{color:var(--blue)}
+.row>small{font-size:14px}
+.keep{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+.keep div{padding:0 14px;border-left:2px solid #c6dae9}
+.keep div:first-child{padding-left:0;border:0}
+.keep b,.keep span{display:block}
+.keep span,.gateway p{margin-top:3px;color:var(--muted);font-size:14px}
+.split{width:100%;height:26px;display:block}
+.twins{display:grid;grid-template-columns:1fr 1fr;gap:22px}
+.gateway{position:relative;border:1px solid #adbfce;background:white;border-radius:13px;padding:13px 17px}
+.gateway h3{color:var(--blue)}
+.gateway .cap span{font-size:13px;color:#425e73}
+footer{font-size:13px;color:var(--muted)}
+@media(max-width:850px){main{padding:18px}.keep{grid-template-columns:1fr 1fr;gap:14px}.keep div:nth-child(3){border:0;padding-left:0}.twins{gap:12px}}
+@media(max-width:670px){.twins{display:flex;flex-direction:column}.split{visibility:hidden;height:12px}.shell{padding:15px}.keep{grid-template-columns:1fr}.keep div{padding:0;border:none}.keep span{display:inline;margin-left:8px}.keep b{display:inline}.intro{font-size:15px}.row{gap:5px}}
+@page{size:A4 landscape;margin:9mm}
+@media print{body{background:white;font-size:13px;print-color-adjust:exact}main{padding:0;max-width:none}h1{margin-top:10px;font-size:28px}.intro{margin-bottom:10px}.shell{padding:10px 14px}.gateway{padding:9px 12px}.split{height:19px}}
+
+:root{--muted:#405664}
+body{background:#f9f8f5}
+header .mark{color:#43596b}
+main{max-width:1180px;padding-top:23px}
+h1{font-size:clamp(24px,3.4vw,36px);margin-top:17px}
+.intro{margin-bottom:16px}
+.twins{gap:18px}
+.gateway{border-color:#b6c7cf;padding:13px 18px}
+.gateway p,.keep span{font-size:14px;line-height:1.55}
+.chip{border:1px solid #c1d6dd;padding:2px 9px;border-radius:18px;font-size:12px;background:#f7fafb;color:#325670}
+.topics{font-size:14px;color:#456579;margin-top:6px}
+.shell{border-color:#75b49f;background:#eff8f3;padding:15px 19px}
+.shell h2,.shell .row small{color:#075b4e}
+.keep{margin:15px 0}
+.keep div{border-color:#b9d9ce}
+.keep b{color:#0e4c43}
+.case{display:flex;align-items:center;gap:14px;padding:9px 13px;border-radius:7px;background:white;border:1px solid #c2ded2;font-size:14px;color:#254a44;flex-wrap:wrap}
+.case b{color:#006451}
+.case i{font-style:normal;font-weight:550;color:#904813}
+.gateway .cap span{font-size:12px}
+.notice{border-color:#dbc28e}
+.notice h3{color:#895016}
+.labels{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:10px}
+.labels span{background:#edf3f7;padding:4px 9px;border-radius:6px;font-size:13px;color:#214663}
+.notice .labels span{background:#fbf2e4;color:#68401c}
+.example{background:#fff;border-radius:12px;border:1px solid #d2dadd;display:grid;grid-template-columns:106px 1fr 1fr 1fr;gap:12px;padding:12px 17px;margin:16px 0;align-items:center}
+.example b{color:#284d69;font-size:14px;display:block}
+.example small{display:block}
+.example .focus b,.example .focus small{color:#824712}
+.example h3{font-size:15px}
+footer{font-size:13px;justify-content:flex-start}
+@media(max-width:670px){main{padding:17px}.keep div{border:0}.keep span{margin:0;display:block}.case{gap:6px 12px}.example{grid-template-columns:1fr;gap:10px}.shell{padding:16px}.split{height:14px}}
+@media print{.example{margin:9px 0}.shell{padding:10px 16px}.keep{margin:10px 0}main{padding:0}.intro{margin-bottom:10px}h1{font-size:27px;margin-top:9px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+ <div class="mark"><svg viewBox="0 0 28 28" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect width="28" height="28" rx="8" fill="#185c85"/><path d="M7 8H16A4 4 0 0 1 16 16H8M13 16L19 22" fill="none" stroke="white" stroke-width="2.6" stroke-linecap="round"/><circle cx="8" cy="16" r="2.3" fill="#8bedcc"/></svg>RELAY　/　主动式个人助理　·　v1.2.0</div>
+ <nav><a href="../docs/09-personal-interaction-v1-2-0.md">使用与验收</a><a href="../docs/00-version-history.md">版本记录</a></nav>
+</header>
+<h1>换个话题，Mori 也能接上</h1>
+<p class="intro">聊过的事可以接着问。想让 Mori 持续留意的事，先说清楚要看哪里、看到什么时候。</p>
+<div class="twins">
+ <section class="gateway">
+  <div class="cap"><h3>你来找 Mori</h3><span class="chip">一个入口</span></div>
+  <p>提问、闲聊、改主意、交代一件事。无需先选对话或 Agent。</p>
+  <div class="topics">“周六几点走？”　“这趟我自己处理。”</div>
+ </section>
+ <section class="gateway">
+  <div class="cap"><h3>你没有打开页面时</h3><span class="chip">后台服务在线</span></div>
+  <p>查看用户选定的来源。飞书每五分钟检查一次，授权结束时暂停。</p>
+  <div class="topics">本机来信　·　飞书群消息　·　飞书邮件</div>
+ </section>
+</div>
+<svg class="split" viewBox="0 0 1000 26" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="用户输入和事件都由 Mori 关联到相应事项"><path d="M245 0V13H755V0 M500 13V26" fill="none" stroke="#7f9a9b" stroke-width="1.7"/><circle cx="500" cy="13" r="3.2" fill="#367268"/></svg>
+<section class="shell">
+ <div class="row"><h2>Mori · 同一件事的记录与约定</h2><small>本机保存，重启后继续</small></div>
+ <div class="keep">
+  <div><b>接回原事项</b><span>日期与本机语义匹配<br>有多种可能就请你选</span></div>
+  <div><b>限制上下文</b><span>材料与其他事项隔开<br>单独聊不读长期记忆</span></div>
+  <div><b>确认关注范围</b><span>关键词、来源和期限<br>随时暂停或停止</span></div>
+  <div><b>控制提醒</b><span>去重并检查来源时效<br>撤下失效的待发提示</span></div>
+ </div>
+ <div class="case"><b>一件持续的事</b><span>周六去青岛</span><span>约定 · 出发有变化才告诉我</span><i>群消息 · 有变化待核实</i><span>权限 · 只读摘要</span></div>
+</section>
+<svg class="split" viewBox="0 0 1000 26" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Mori 分别决定如何处理与何时打扰"><path d="M245 26V13H755V26 M500 13V0" fill="none" stroke="#7f9a9b" stroke-width="1.7"/><circle cx="500" cy="13" r="3.2" fill="#367268"/></svg>
+<div class="twins">
+ <section class="gateway">
+  <div class="cap"><h3>接着回答你</h3><span>本机 Mori</span></div>
+  <p>从近期合格记录中找回相关事项。点标题可换到其他事项，已有消息仍留在原处。</p>
+  <div class="labels"><span>唯一匹配</span><span>请你选择</span><span>这次单独聊</span></div>
+ </section>
+ <section class="gateway notice">
+  <div class="cap"><h3>何时需要你知道</h3><span>发送前再查一次</span></div>
+  <p>跟进结果回到原事项。暂停、停止或到期时撤回待发变化，明确的到点提醒独立保留。</p>
+  <div class="labels"><span>立即提醒</span><span>合入摘要</span><span>静默留存</span></div>
+ </section>
+</div>
+<section class="example" aria-label="合成场景的预期效果">
+ <h3>出行示例</h3>
+ <div><b>再次收到确认</b><small>相同摘要不重复提示</small></div>
+ <div class="focus"><b>摘要提及取消</b><small>提示回到原应用核实</small></div>
+ <div><b>你说“我自己处理”</b><small>停止这趟跟进，撤掉待发建议</small></div>
+</section>
+<footer><span>2026-12-19　·　正式工作区 · 待人工验收</span><span>本机自动关联 · 近 30 天</span><span>提醒留在 Relay 内</span></footer>
+</main>
+</body>
+</html>

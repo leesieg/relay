@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Relay · Mori 执行循环选型 v1.2.0</title>
+<style>
+:root{color-scheme:light;--ink:#162d41;--muted:#415d70;--line:#9bb1bf;--blue:#175488;--green:#006751;--purple:#654398}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:#f5f7f8;font:15px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:1140px;margin:auto;padding:28px 36px 20px}
+header,footer,.row,.cap{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+a{color:var(--blue);text-underline-offset:4px}
+nav{display:flex;gap:18px;font-size:14px}
+.mark{display:flex;gap:10px;align-items:center;font-weight:680;letter-spacing:.03em;font-size:14px}
+.mark svg{height:26px;width:26px}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(25px,3.2vw,37px);line-height:1.24;letter-spacing:-.025em;margin:22px 0 6px}
+.intro{color:var(--muted);font-size:16px;margin-bottom:20px}
+h2{font-size:18px;line-height:1.4}
+h3{font-size:17px;line-height:1.4}
+small,.hint{font-size:13px;color:var(--muted)}
+
+body{background:#f7f7f3;color:#162d41}main{max-width:1220px}footer{border-top:1px solid #cdd6d5;margin-top:16px;padding:12px 0;font-size:13px;color:#435d6b}.box{border:1px solid #cbd6df;background:white;border-radius:15px;padding:16px 20px}.box p{margin:6px 0 0;color:#40576b}.box h2{font-size:18px;color:#175488}.box b{font-weight:630}.box small{line-height:1.55}.teal{background:#e8f6f0;border-color:#80b6a3}.teal h2,.teal b{color:#055849}.eyebrow{font-size:12px;font-weight:600;color:#506678;letter-spacing:.04em}section{min-width:0}body,main{overflow-wrap:anywhere}.rule{margin:0 6px;color:#8d9b9d}
+
+.keep,.bridge{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px}.keep section{border-left:2px solid #a6cec0;padding-left:14px}.keep span,.bridge small{display:block;font-size:14px;margin-top:5px}
+.center{margin:12px 0;display:flex;gap:12px;align-items:center;justify-content:center;font-size:14px;color:#486075}
+.center:before,.center:after{content:"";height:1px;background:#bccacb;flex:1}
+.bridge .box{display:flex;flex-direction:column}.bridge .box h2{margin:6px 0 0;font-size:20px}
+.bridge .box p{font-size:15px;margin:6px 0 12px}.bridge small{margin-top:auto;line-height:1.55;border-top:1px solid #dadddf;padding-top:10px}
+.box.pi{background:#eef6ff;border-color:#79a7d5}.box.dsh{background:#f6f2fb;border-color:#b8a2cc}.dsh h2,.dsh .eyebrow{color:#65478d}.pi .eyebrow{color:#195884}
+.cost{margin-top:16px}.barrow{display:grid;grid-template-columns:175px 1fr 100px;gap:16px;align-items:center;margin:10px 0;font-size:15px}
+.barrow strong{font-variant-numeric:tabular-nums;text-align:right}.rail{height:12px;background:#eef1f2;position:relative;border-radius:3px}.rail span{position:absolute;top:0;bottom:0;border-radius:3px}
+.axis{color:#476170;font-size:12px;margin:0}.axis div{display:flex;justify-content:space-between}.case{padding:12px 18px;background:#fff2dc;color:#714017;margin-top:12px;border-radius:12px}
+@media(max-width:760px){.bridge,.keep{grid-template-columns:1fr;gap:12px}.barrow{grid-template-columns:104px 1fr 78px;gap:6px;font-size:13px}.axis{font-size:11px}.bridge p{margin-bottom:8px}.bridge .box h2{font-size:18px}}
+@media print{.keep span,.bridge .box p,.bridge small,.barrow{font-size:12px}.cost{margin-top:10px}.barrow{margin:7px 0}.center{margin:8px}.bridge .box h2{font-size:17px}.case{padding:8px 12px}}
+@media(max-width:720px){main{padding:18px 15px}.box{padding:14px}.intro{font-size:15px}nav{gap:14px}footer{gap:6px;display:grid}}
+@page{size:A4 landscape;margin:7mm}
+@media print{body{background:white;print-color-adjust:exact;-webkit-print-color-adjust:exact}main{padding:0;font-size:13px}header,footer,.intro{font-size:12px}h1{font-size:24px;margin:12px 0 4px}.intro{margin-bottom:10px}.box{padding:10px 12px}.box h2{font-size:16px}.box h3{font-size:14px}footer{margin-top:10px;padding:5px 0}}
+</style>
+</head>
+<body>
+<main>
+<header>
+ <div class="mark"><svg viewBox="0 0 28 28" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect width="28" height="28" rx="8" fill="#185c85"/><path d="M7 8H16A4 4 0 0 1 16 16H8M13 16L19 22" fill="none" stroke="white" stroke-width="2.6" stroke-linecap="round"/><circle cx="8" cy="16" r="2.3" fill="#8bedcc"/></svg>RELAY　/　Mori 执行循环选型　·　v1.2.0</div>
+ <nav><a href="../docs/10-harness-selection-v1-2-0.md">查看方案</a><a href="../docs/00-version-history.md">版本记录</a></nav>
+</header>
+<h1>哪部分值得交给外部 Harness？</h1>
+<p class="intro">首选用 Pi 验证通用执行循环。需要恢复长任务时，优先对照 DSH。两条路线都保留同一个 Mori 入口。</p>
+<section class="box teal keep" aria-label="Relay 长期持有的能力">
+ <section><b>Relay 保留 · 与你的关系</b><span>一条时间线、跨事项理解、偏好与记忆</span></section>
+ <section><b>持续跟进</b><span>应用连接、定时检查、变化去重与提醒撤销</span></section>
+ <section><b>决定权限与交付</b><span>数据范围、预算、审批、核验和投递回执</span></section>
+</section>
+<div class="center">单次任务由一个引擎驱动，负责请求模型、调用工具和处理返回结果</div>
+<div class="bridge">
+ <section class="box"><div class="eyebrow">正在使用　/　短任务</div><h2>现有 Python 循环</h2><p>现成的本机和云端网关，工具权限与操作回执已接通。保留现状的迁移成本为零。</p><small>后续要自己维护新工具、错误恢复、协议和停止条件。</small></section>
+ <section class="box pi"><div class="eyebrow">首选对照　/　通用循环</div><h2>Pi Agent Core</h2><p>回调原模型网关，注入受限工具，保留本机和云端模型的现有分工。</p><small>增加 Python 与 Node 的通信，持久化、恢复与取消仍需适配。</small></section>
+ <section class="box dsh"><div class="eyebrow">长任务对照　/　完整运行时</div><h2>DeepSeek Harness SDK</h2><p>复用会话恢复、压缩和插件。已有 DSH 文本执行者可继续接收独立委托。</p><small>需隔离工具和历史、对齐审批、验证网关和额外模型请求。</small></section>
+</div>
+<div class="center">共同调用的能力　·　模型网关　／　受控的应用与桌面工具　／　交付校验</div>
+<section class="box cost">
+ <div class="row"><h2>接管现有主循环的投入</h2><small>区间估算 · 单人维护现有 macOS 工作区 · 含初步对照和回归</small></div>
+ <div class="barrow"><b>Pi Agent Core</b><div class="rail"><span style="left:40%;width:26.666666666666668%;background:#175488"></span></div><strong style="color:#175488">12–20 人日</strong></div>
+ <div class="barrow"><b>DeepSeek Harness SDK</b><div class="rail"><span style="left:56.666666666666664%;width:40%;background:#65478d"></span></div><strong style="color:#65478d">17–29 人日</strong></div>
+ <div class="barrow axis"><span></span><div><span>0</span><span>5</span><span>10</span><span>15</span><span>20</span><span>25</span><span>30</span></div><span>人日</span></div>
+ <small>仅做小范围可行性验证，Pi 约 2–4 人日，DSH 约 3–5 人日。整套重写长期服务不在图示范围内。</small>
+</section>
+<div class="case"><b>选型前先核对问题出在哪里。</b> 飞书群消息与文档简报走专用本机处理路径，切换主循环不会直接改变简报质量。</div>
+<footer><span>2026-12-19　·　评估稿，正式运行时未切换</span><span>已验证模拟协议，尚无同模型真实速度、成本与成功率排名。</span></footer>
+</main>
+</body>
+</html>

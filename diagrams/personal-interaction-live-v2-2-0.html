@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>正式 Relay 的界面关系 · v2.2.0</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#141413;background:#f6f5f1;font:16px/1.7 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}main{width:min(1120px,100%);padding:40px 28px;margin:auto}header,nav{display:flex;align-items:center;gap:20px;flex-wrap:wrap}nav{font-size:14px;color:#52514e}a{color:#175851}nav span{margin-right:auto}header{margin:40px 0}h1,h2,p{margin:0}h1{font-size:clamp(23px,3vw,36px);letter-spacing:-.035em}h2{font-size:19px}p{color:#52514e}section{display:grid;grid-template-columns:minmax(0,1fr) 70px minmax(0,1.25fr)}article{background:white;border-radius:24px;padding:32px;display:flex;flex-direction:column;gap:22px;justify-content:space-between}article div{background:#e3efed;padding:22px;border-radius:15px;color:#174543}article div p{color:#245650}aside{display:grid;grid-template-rows:repeat(4,1fr)}aside div{padding:16px 10px 16px 20px;position:relative;border-bottom:1px solid #d9dad3}aside div:last-child{border:0}aside div:before{content:"";position:absolute;left:-35px;top:50%;width:40px;height:1px;background:#769b94}.spine{position:relative}.spine:before{content:"";position:absolute;left:50%;width:1px;top:12.5%;height:75%;background:#769b94}.spine:after{content:"";position:absolute;left:0;top:50%;height:1px;width:50%;background:#769b94}footer{margin-top:28px;color:#52514e;font-size:14px}@media(max-width:760px){main{padding:24px 16px}header{margin:24px 0}section{display:block}.spine{display:none}aside{margin-left:10px;border-left:1px solid #769b94}aside div:before{left:0;width:12px}article{padding:20px}}
+</style></head><body><main>
+<nav><span>Relay　交互 v2.2.0　2026-12-19</span><a href="../docs/09-personal-interaction-live-v2-2-0.md">实施与验收</a><a href="../docs/00-version-history.md">版本记录</a></nav>
+<header><svg xmlns="http://www.w3.org/2000/svg" width="60" height="64" viewBox="0 0 48 52" role="img" aria-label="Mori"><circle cx="28" cy="4" r="3" fill="#b1511e"/><path fill="#1e1e1c" d="M24 10C38 9 44 16 45 29C46 43 38 48 25 49C9 50 3 44 3 31C3 16 9 10 24 10Z"/><path d="M18 25v8M31 24v8" stroke="#fff" stroke-width="5" stroke-linecap="round"/></svg>
+<div><h1>一个 Mori 入口，四种查看方式</h1><p>对话持续保留。详情按需展开，关闭后接着说。</p></div></header>
+<section><article><h2>持续对话</h2><p>交办、追问、补材料、换话题。Mori 在后台关联已有事项和已确认的偏好。</p>
+<div><h2>需要你决定时</h2><p>先说明实际变化和影响。展开可见来源与原话，确认或保留原安排。</p></div>
+<p><strong>交付时</strong><br>显示可核对的答复和文件回读。操作过程收在详情里。</p>
+<p><strong>输入区</strong><br>数据范围跟随本条请求。桌面操作期间可随时停止。</p></article>
+<div class="spine"></div><aside>
+<div><h2>进展</h2><p>直接看决定、执行状态和交付。复核草稿通过 Pi 发起，DSH 只接收单独批准的本条文字。</p></div>
+<div><h2>日程</h2><p>本机提醒与只读飞书安排并列。关联到指定事件后可核对变更、调整和撤销。完整周历按需展开。</p></div>
+<div><h2>搜索</h2><p>从消息、已发布答复、资料名、回读文件名和日程中找回原处。</p></div>
+<div><h2>我的</h2><p>管理连接、记忆、外部成员、模型、安静时段和授权范围。</p></div>
+</aside></section><footer>已接入正式工作区，待人工验收。只有经过授权的真实来源和真实执行回执会产生相应内容。</footer></main></body></html>

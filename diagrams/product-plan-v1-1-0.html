@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Relay · Mori 的首要目标 v1.1.0</title>
+<style>
+:root{color-scheme:light;--ink:#162d41;--muted:#415d70;--line:#9bb1bf;--blue:#175488;--green:#006751;--purple:#654398}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:#f5f7f8;font:15px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:1140px;margin:auto;padding:28px 36px 20px}
+header,footer,.row,.cap{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+a{color:var(--blue);text-underline-offset:4px}
+nav{display:flex;gap:18px;font-size:14px}
+.mark{display:flex;gap:10px;align-items:center;font-weight:680;letter-spacing:.03em;font-size:14px}
+.mark svg{height:26px;width:26px}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(25px,3.2vw,37px);line-height:1.24;letter-spacing:-.025em;margin:22px 0 6px}
+.intro{color:var(--muted);font-size:16px;margin-bottom:20px}
+h2{font-size:18px;line-height:1.4}
+h3{font-size:17px;line-height:1.4}
+small,.hint{font-size:13px;color:var(--muted)}
+
+body{background:#f7f7f3;color:#162d41}main{max-width:1220px}footer{border-top:1px solid #cdd6d5;margin-top:16px;padding:12px 0;font-size:13px;color:#435d6b}.box{border:1px solid #cbd6df;background:white;border-radius:15px;padding:16px 20px}.box p{margin:6px 0 0;color:#40576b}.box h2{font-size:18px;color:#175488}.box b{font-weight:630}.box small{line-height:1.55}.teal{background:#e8f6f0;border-color:#80b6a3}.teal h2,.teal b{color:#055849}.eyebrow{font-size:12px;font-weight:600;color:#506678;letter-spacing:.04em}section{min-width:0}body,main{overflow-wrap:anywhere}.rule{margin:0 6px;color:#8d9b9d}
+
+.focus{margin-bottom:12px}.focus p{color:#234b42;font-size:16px}.focus h2{font-size:20px}
+.goals{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.goal{display:grid;grid-template-columns:34px 1fr;gap:12px;align-items:start;padding:15px 18px}
+.goal:last-child{grid-column:1/-1}.goal h2{font-size:17px}.goal p{font-size:14px}
+.number{display:flex;align-items:center;justify-content:center;background:#e6eff7;color:#175488;font:600 14px ui-monospace,monospace;height:34px;border-radius:50%}
+.goal:nth-child(3) .number,.goal:nth-child(4) .number{background:#ffefd5;color:#85440c}
+.goal:last-child .number{color:#055849;background:#daf0e6}
+.label{font-size:13px;color:#45596a;letter-spacing:.04em;font-weight:600;margin:17px 0 8px}
+.roles{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}.roles .box{padding:14px 16px}.roles p{font-size:14px}
+.pi{background:#edf5fc;border-color:#94b5d6}.pi .eyebrow{color:#185383}
+@media(max-width:720px){.goals,.roles{grid-template-columns:1fr}.goal h2{font-size:16px}}
+@media print{.goals{grid-template-columns:1fr 1fr;gap:8px}.roles{grid-template-columns:repeat(3,1fr)}.goal,.roles .box{padding:10px 12px}.goal p,.roles p{font-size:12px}.label{margin:10px 0 6px}.focus p{font-size:14px}}
+
+@media(max-width:720px){main{padding:18px 15px}.box{padding:14px}.intro{font-size:15px}nav{gap:14px}footer{gap:6px;display:grid}}
+@page{size:A4 landscape;margin:7mm}
+@media print{body{background:white;print-color-adjust:exact;-webkit-print-color-adjust:exact}main{padding:0;font-size:13px}header,footer,.intro{font-size:12px}h1{font-size:24px;margin:12px 0 4px}.intro{margin-bottom:10px}.box{padding:10px 12px}.box h2{font-size:16px}.box h3{font-size:14px}footer{margin-top:10px;padding:5px 0}}
+</style>
+</head>
+<body>
+<main>
+<header>
+ <div class="mark"><svg viewBox="0 0 28 28" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect width="28" height="28" rx="8" fill="#185c85"/><path d="M7 8H16A4 4 0 0 1 16 16H8M13 16L19 22" fill="none" stroke="white" stroke-width="2.6" stroke-linecap="round"/><circle cx="8" cy="16" r="2.3" fill="#8bedcc"/></svg>RELAY　/　Mori 的首要目标　·　v1.1.0</div>
+ <nav><a href="../docs/01-product-plan-v1-1-0.md">查看方案</a><a href="../docs/00-version-history.md">版本记录</a></nav>
+</header>
+<h1>让 Mori 长期理解你，主动跟进你在意的事</h1>
+<p class="intro">Relay 产品目标　·　生活、学习与工作都在同一个 Mori 入口。</p>
+<section class="box teal focus"><h2>用户少操心，始终有决定权</h2><p>少重复交代，少自己盯进度。需要你决定时，Mori 说清变化、影响和可选行动。</p></section>
+<div class="label">五项核心能力　／　以周六出行为例</div>
+<div class="goals">
+<section class="box goal"><div class="number">01</div><div><h2>理解用户及其长期偏好</h2><p>你把出行提醒从提前半小时改成一小时。下次按新偏好处理，你也能随时让 Mori 忘记。</p></div></section>
+<section class="box goal"><div class="number">02</div><div><h2>理解不同事情之间的关系</h2><p>你聊完薄荷又问“周六几点走”，Mori 能接回青岛行程。若有两趟行程，才请你区分。</p></div></section>
+<section class="box goal"><div class="number">03</div><div><h2>知道什么时候需要主动关注</h2><p>已授权的来源出现车次调整。Mori 识别它可能影响接送安排，并核实信息是否可靠。</p></div></section>
+<section class="box goal"><div class="number">04</div><div><h2>知道什么时候应该打扰用户</h2><p>重复通知保持安静。如果改期会耽误接车，及时说明影响，问你是否需要查其他班次。</p></div></section>
+<section class="box goal"><div class="number">05</div><div><h2>安全地调用各种工具和外部 Agent</h2><p>你允许查询，Mori 就在授权范围内查找备选班次。改签、付费和对外发送资料各自需要相应授权。叫停后不再继续操作。</p></div></section>
+</div>
+<div class="label">技术分工　／　正式桌面工作区</div>
+<div class="roles">
+ <section class="box teal"><h2>Mori / Relay</h2><p>掌握五项能力的决策权，管理长期记忆、授权、提醒与交付核验。</p></section>
+ <section class="box pi"><div class="cap"><h2>Pi Agent Core</h2><span class="eyebrow">已接入</span></div><p>驱动一次任务中的模型请求、工具调用、结果回传和停止。</p></section>
+ <section class="box"><h2>模型、工具与外部 Agent</h2><p>按需调用本机与云端模型。Freefall 负责桌面操作，DSH 等接受独立委托。</p></section>
+</div>
+<footer><span>2026-12-19　·　五项核心能力与验收目标</span><span><a href="autonomous-agent-v3-0-0.html">查看整体架构 v3.0.0</a></span></footer>
+</main>
+</body>
+</html>

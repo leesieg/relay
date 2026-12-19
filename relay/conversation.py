@@ -18,6 +18,7 @@ def conversation(tickets, inbox, outbox, follows):
 
     turns, roots, active, attempts, first = {}, {}, {}, {}, {}
     timeline, consumed, destinations = [], set(), {}
+    collected = set()
 
     def slot(root, tid):
         return turns[root]["slots"].setdefault(tid, {"ticket": tid, "history": []})
@@ -32,11 +33,15 @@ def conversation(tickets, inbox, outbox, follows):
             turns[eid] = {"event": eid, "time": e["created"], "slots": {}}
             timeline.append(turns[eid])
             root = eid
+            # A queued supplement's acknowledgement belongs to the child, even
+            # after delegate() associates its user event with the team.
+            if published and o["ticket"] and e["thread"] == f"T-{o['ticket']}":
+                tid = o["ticket"]
             if tid:
                 first.setdefault(tid, eid)
             if published:
                 status = "answer"
-                if tid and e["thread"] == "chat" and tickets.get(tid, {}).get("agent") == "local":
+                if tid and (e["thread"]=="chat" or e["thread"].startswith("reply:")) and tickets.get(tid, {}).get("agent") in ("local","freefall"):
                     active[tid] = eid
                     attempts[tid, 1] = eid
                     status = "queued"
@@ -64,7 +69,7 @@ def conversation(tickets, inbox, outbox, follows):
                     status = "working"
             elif e["dedup"] == f"promote:{tid}":
                 root, status = active.get(tid), "working"
-        elif kind in ("task.succeeded", "task.failed"):
+        elif kind in ("task.succeeded", "task.failed", "task.cancelled"):
             end = re.fullmatch(r"finish:(\d+):(\d+)", e["dedup"])
             if end and int(end[1]) == tid:
                 root = attempts.get((tid, int(end[2])))
@@ -72,9 +77,18 @@ def conversation(tickets, inbox, outbox, follows):
                 if not root and tid in active and slot(active[tid], tid).get("status") == "queued":
                     root = active[tid]
             elif tickets.get(tid, {}).get("agent") == "team" and e["dedup"].startswith(f"collect:{tid}:"):
-                root = first.get(tid)
+                # Old aggregates also recorded the triggering event as their
+                # last number. Leave ambiguous legacy reports as dated notices.
+                ref = re.fullmatch(r"collect:\d+:(?:from|\d+):(\d+)", e["dedup"])
+                if tid not in collected and ":from:" not in e["dedup"]:
+                    root = first.get(tid)
+                elif ref:
+                    candidate = roots.get(int(ref[1]))
+                    if candidate and not turns[candidate]["slots"].get(tid,{}).get("status"):
+                        root = candidate
+                collected.add(tid)
             if root:
-                status = ("failed" if kind == "task.failed" else "answer") if published else "unpublished"
+                status = {"task.failed":"failed","task.cancelled":"cancelled"}.get(kind,"answer") if published else "unpublished"
                 if published and tickets[tid]["agent"] == "dsh" and o["body"] == NO_ANSWER and kind == "task.succeeded":
                     status = "no_answer"
         if root:
@@ -103,7 +117,7 @@ def conversation(tickets, inbox, outbox, follows):
                     s.update(status="superseded", delivery=None)
             replies.append(s)
         # Successful child reports are silent; only the published team aggregate speaks.
-        team_ids = {s["ticket"] for s in replies if s["status"] == "answer"
+        team_ids = {s["ticket"] for s in replies if s["status"] in ("answer","unpublished")
                     and tickets.get(s["ticket"], {}).get("agent") == "team"}
         turn["replies"] = [s for s in replies if not (s["status"] == "unpublished" and tickets[s["ticket"]]["parent"] in team_ids)]
 

@@ -40,6 +40,11 @@ def executable():
     return next((str(b / "dsh") for b in bins if (b / "dsh").is_file() and os.access(b / "dsh", os.X_OK)), None)
 
 
+def endpoint():
+    base = os.getenv("DEEPSEEK_BASE_URL", "").strip()
+    return OFFICIAL if not base or base.rstrip("/") == OFFICIAL else base
+
+
 def valid_key(value):
     if not isinstance(value, str) or not 1 <= len(value.strip()) <= 512:
         raise ValueError("请输入完整的 DeepSeek API Key。")
@@ -68,8 +73,7 @@ class Config:
 
     @property
     def custom_endpoint(self):
-        base = os.getenv("DEEPSEEK_BASE_URL", "").strip().rstrip("/")
-        return bool(base and base != OFFICIAL)
+        return endpoint() != OFFICIAL
 
     @property
     def key(self):

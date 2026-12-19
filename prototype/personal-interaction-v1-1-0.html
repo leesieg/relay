@@ -1,0 +1,420 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>Relay · 任务与日程交互稿 v1.1.0</title>
+<style>
+:root{--bg:#f6f5f1;--paper:#fff;--ink:#141413;--dim:#5d5d57;--line:#deded7;--green:#1d604c;--pale:#e4f0e9;--warm:#8c4b08;--amber:#fcf0dc;--edge:clamp(22px,4vw,52px);--slot:58px;color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;min-height:100svh;display:flex;flex-direction:column;font:16px/1.65 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink);background:var(--bg);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+body:has(dialog[open]){overflow:hidden}
+a,button{color:inherit;font:inherit;text-decoration:none;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;background:none;padding:0;border:none}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--green);outline-offset:3px;border-radius:6px}
+a:hover,button:hover,summary:hover{color:var(--green)}
+header,main,footer{width:min(100%,1260px);margin:0 auto;padding-inline:var(--edge)}
+header,footer,nav,.head,.bar,.actions,.pair,.row,.entry,.calendar-nav,.brand{display:flex;align-items:center}
+header{gap:clamp(38px,6vw,92px);height:82px}
+.brand{gap:8px;font-size:23px;letter-spacing:-.8px;font-weight:710}
+.brand svg{width:36px;height:40px}
+nav{gap:32px}
+nav a{position:relative;color:var(--dim);font-weight:550}
+nav a[aria-current]{color:var(--ink);font-weight:680}
+nav a[aria-current]::after{content:"";height:2px;position:absolute;bottom:0;inset-inline:0;background:var(--ink)}
+header .pair{margin-left:auto;gap:28px;font-size:15px}
+main{flex:1;display:flex;flex-direction:column}
+main:focus{outline:none}
+h1,h2,h3,p{margin:0}
+h1{font-size:30px;line-height:1.38;letter-spacing:-.02em}
+h2{font-size:23px;line-height:1.48;letter-spacing:-.015em}
+h3{font-weight:580;color:var(--dim);font-size:15px;margin:27px 0 6px}
+h3 em{font-style:normal;color:var(--dim);font-weight:450;padding-left:7px;font-size:13px}
+small,.quiet,.meta{font-size:14px;color:var(--dim)}
+small{display:block;font-weight:400}
+.head,.bar,footer{justify-content:space-between;gap:14px}
+.bar,.actions{flex-wrap:wrap;gap:8px 15px}
+.pair{gap:12px}
+.black,.soft,.timebtn,.pill{font-size:14px;font-weight:560;padding:8px 16px;border-radius:12px;min-height:44px}
+.black{background:var(--ink);color:#fff}
+.black:hover{background:var(--green);color:#fff}
+.soft,.timebtn,.pill{background:#eeeee8;color:#31322e}
+.soft:hover,.timebtn:hover,.pill:hover{background:#e3e5dc}
+.pill{background:#fff;border:1px solid var(--line)}
+.text{color:var(--green);font-size:14px;font-weight:560}
+.text:hover,a:hover{text-decoration:underline;text-underline-offset:4px}
+nav a:hover,.brand:hover{text-decoration:none}
+.tasks{width:min(100%,794px);margin:clamp(16px,4vh,58px) auto 30px}
+.tasks .head{margin-bottom:10px}
+.tasks h3.hot{color:var(--warm)}
+.row{width:100%;justify-content:flex-start;gap:18px;text-align:left;min-height:88px;padding:16px 3px;border-bottom:1px solid var(--line)}
+.row strong{font-weight:610;font-size:17px;display:block}
+.row small{margin-top:3px}
+.grow{flex:1;min-width:0}
+.row .side{color:var(--dim);font-size:14px;flex:0 0 auto}
+.hotrow{background:#fff;border-radius:16px;padding:19px 22px;border:1px solid #e6d6bd}
+.hotrow .side{background:var(--ink);color:white;font-weight:530;border-radius:11px;padding:10px 16px}
+.row .icon{display:grid;place-items:center;align-self:flex-start;margin-top:5px;color:var(--green)}
+.icon svg,.loupe{width:20px;height:20px;flex:none}
+.hotrow .icon{color:var(--warm)}
+.arrow{color:#77766c;font-size:20px;font-weight:400}
+.row:hover strong{text-decoration:underline;text-underline-offset:4px}
+.row:focus-visible{outline-offset:0}
+.home{width:min(100%,680px);margin:auto;padding:5vh 0 15vh}
+.home h1{text-align:center;font:500 clamp(28px,4vw,39px)/1.45 "Songti SC","STSong","SimSun",serif;margin-bottom:30px}
+.entry{background:white;border-radius:22px;border:1px solid var(--line);padding:14px 16px 14px 22px;width:100%;text-align:left;gap:16px;box-shadow:0 8px 28px #1e261a08}
+.entry .up{background:var(--ink);color:white;border-radius:50%;width:44px;height:44px;display:grid;place-items:center;font-size:23px}
+.prompt{color:var(--warm);font-weight:560;font-size:14px}
+.home .row{border:0;min-height:68px;padding:12px}
+.cal{margin:18px 0 24px}
+.cal .bar{margin:17px 0 14px}
+.calendar-nav{gap:2px}
+.calendar-nav button,.x{border-radius:10px;min-width:44px;font-size:21px}
+.calendar-nav .todayBtn{font-size:14px;padding:5px 12px}
+.calendar-nav button:hover,.x:hover{background:#e9e9e2}
+.dates{font-size:16px;font-weight:620}
+.week{border:1px solid var(--line);border-radius:17px;background:white;overflow:hidden}
+.cols{display:grid;grid-template-columns:54px repeat(var(--n),minmax(0,1fr))}
+.day{display:flex;gap:8px;align-items:center;justify-content:center;font-size:13px;color:var(--dim);min-height:56px}
+.day b{font-size:18px;color:var(--ink);font-weight:580}
+.day.now b{display:grid;place-items:center;width:31px;height:31px;color:white;background:var(--green);border-radius:50%}
+.track{border-block:1px solid var(--line);min-height:43px;align-items:center;background:#fdfdfb}
+.track small{font-size:12px;text-align:center}
+.track button{margin:4px 5px;border-left:3px solid var(--green);font-size:13px;min-height:44px;border-radius:6px;color:var(--green);background:var(--pale);justify-content:flex-start;text-align:left;padding:3px 9px}
+.timeline{max-height:clamp(310px,56vh,740px);overflow-y:auto;scrollbar-width:none;overscroll-behavior:contain}
+.hours{min-height:calc(var(--count)*var(--slot));isolation:isolate}
+.gutter,.column{position:relative;font-size:12px;min-width:0}
+.gutter{color:var(--dim);text-align:center}
+.gutter span{height:var(--slot);display:block;padding-top:2px}
+.column{border-left:1px solid #e6e6e0;background:repeating-linear-gradient(#ebebe6 0 1px,transparent 1px var(--slot))}
+.column.now{background-color:#f7fbf7}
+.event{padding:5px 7px;min-height:44px;position:absolute;border-left:3px solid var(--green);border-radius:6px;background:var(--pale);color:#144936;display:block;text-align:left;font-size:13px;line-height:1.32;overflow:hidden}
+.event b,.event time{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.event time{font-size:12px}
+.event.report{border-color:#345897;color:#234984;background:#e8eefb}
+.event.past{color:#5b6059;background:#eeefeb;border-color:#a1a8a1}
+.event:hover,.track button:hover{outline:2px solid currentColor;z-index:4}
+.marker{position:absolute;left:0;right:0;border-top:1.5px solid #be523f;z-index:1;pointer-events:none}
+.marker:before{content:"";position:absolute;left:-3px;top:-3px;width:6px;height:6px;border-radius:50%;background:#be523f}
+.topical{color:var(--green);font-size:15px;text-align:left;min-height:45px}
+.cal .meta{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px}
+dialog{border:none;border-radius:22px;padding:26px 28px 30px;width:min(510px,100% - 32px);max-height:88vh;max-height:88svh;overflow:auto;background:#fff;color:var(--ink);box-shadow:0 24px 100px #16181529}
+dialog::backdrop{background:#22251f40}
+dialog h2{margin:9px 0 14px}
+dialog p{margin:10px 0}
+dialog .bar{margin-top:-7px}
+dialog .actions{margin-top:22px}
+dialog .row{min-height:60px;gap:12px;padding:12px 0}
+dialog .row strong{font-size:16px}
+dialog .side{color:var(--green)}
+.note{margin:16px 0;padding:14px 16px;border-radius:12px;background:var(--bg);font-size:15px}
+.note strong{display:block}
+.note small{margin-top:5px}
+label{display:block;font-size:14px;font-weight:570;margin:14px 0}
+input,select{display:block;width:100%;min-width:0;font:inherit;color:var(--ink);border:1px solid #cecec6;font-weight:450;border-radius:10px;background:white;padding:10px;margin-top:5px;min-height:44px}
+input,select{font-size:16px}
+summary{min-height:44px;cursor:pointer;color:var(--dim);font-size:14px;line-height:44px}
+summary+p{color:var(--dim);font-size:14px}
+footer{flex-wrap:wrap;gap:2px 16px;min-height:52px;color:var(--dim);font-size:12px}
+footer a{text-decoration:underline;text-underline-offset:3px}
+#toast{position:fixed;bottom:28px;max-width:90vw;left:50%;transform:translateX(-50%);color:#fff;background:var(--ink);padding:10px 18px;border-radius:15px;font-size:14px;z-index:8}
+#toast:empty{display:none}
+@media(max-width:860px){
+ :root{--edge:18px;--slot:62px}
+ header{height:68px;gap:20px}
+ header .pair,nav{gap:13px}
+ header button,nav a{min-width:44px;font-size:15px}
+ .brand{font-size:19px;gap:4px}.brand svg{width:29px}
+ header .pair{gap:4px}.searchword{display:none}
+ .tasks{margin-top:12px}
+ h1{font-size:26px}
+ .day{gap:4px}.day b{font-size:16px}
+ .cols{grid-template-columns:44px repeat(var(--n),minmax(0,1fr))}
+ .hotrow{padding:14px 12px}
+ .row{gap:11px}
+ .row .side{white-space:normal;font-size:13px}
+ .row strong{font-size:16px}
+ .row small{font-size:13px}
+ .cal .bar{margin:8px auto;gap:2px}
+ .cal .head{gap:6px}
+ .dates{font-size:14px}
+ .event{padding:5px 3px;font-size:12px}
+ .cal .head .pair{gap:6px}
+ .black,.soft,.pill{padding:7px 11px}
+ dialog{padding:18px}
+ .calendar-nav button{min-width:44px}
+ .calendar-nav .todayBtn{padding-inline:3px}
+ footer{justify-content:center}
+}
+@media(max-width:390px){
+ :root{--edge:12px}header{gap:9px}nav{gap:6px}
+ .brand svg{width:26px}.brand{font-size:18px}
+ .cal .head .pair .text{font-size:13px}
+ .hotrow .icon{display:none}
+ .row .side{max-width:77px;text-align:center}
+ .hotrow .side{padding-inline:9px}
+ .dates{font-size:13px}
+}
+</style>
+</head>
+<body>
+<header><a href="#home" class="brand" aria-label="Mori 首页"><svg viewBox="0 0 48 52" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+ <circle cx="32" cy="5" r="3.4" fill="#1d604c"/>
+ <g transform="rotate(-8 24 29)">
+  <path fill="#1e1e1c" d="M3 30C3 15 10 10 24 10C39 10 45 16 45 30C45 45 40 49 24 49C10 49 3 43 3 30Z"/>
+  <rect x="16" y="22" width="5" height="13" rx="2.5" fill="#faf8f3"/>
+  <rect x="28" y="22" width="5" height="13" rx="2.5" fill="#faf8f3"/>
+ </g>
+</svg>Mori</a>
+<nav aria-label="工作区"><a href="#tasks">任务</a><a href="#calendar">日程</a></nav>
+<div class="pair"><button data-do="search" aria-label="搜索对话、任务和日程"><svg class="loupe" aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" fill="none"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><span class="searchword">搜索</span></button><button data-do="me">我的</button></div></header>
+<main id="page" tabindex="-1"></main>
+<footer><span>离线交互稿 v1.1.0　示例时间 12 月 18 日 11:20</span><div class="pair"><button data-do="reset">重置示例</button><a href="../diagrams/personal-interaction-v1-1-0.html">用户旅程</a><a href="../docs/09-personal-interaction-v1-1-0.md">交互要求</a></div></footer>
+<dialog id="sheet" aria-labelledby="title"></dialog>
+<div id="toast" role="status"></div>
+<script>
+'use strict';
+// All sample data lives in this document. The clock is fixed for reproducible journeys.
+const anchor='2026-12-18', now='11:20', week=['日','一','二','三','四','五','六'];
+const add=(date,n)=>new Date(Date.parse(date+'T00:00:00Z')+86400000*n).toISOString().slice(0,10);
+const dow=d=>new Date(d+'T00:00:00Z').getUTCDay();
+const stamp=d=>Number(d.slice(5,7))+'月'+Number(d.slice(8))+'日';
+const day=d=>d===anchor?'今天':d===add(anchor,-1)?'昨天':stamp(d);
+const minutes=t=>Number(t.slice(0,2))*60+Number(t.slice(-2));
+const esc=t=>String(t).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;");
+function initial(){
+ return {edition:'',time:'13:30',paused:false,skip:[],watch:true,stopped:false,extra:[],date:anchor};
+}
+let state=initial();
+function review(){
+ return state.edition==='qa'?'退款重试还有两项测试未通过，建议暂缓上线。':state.edition==='draft'?'草稿缺少退款复测结果，暂时无法确认能否上线。':'两份上线清单不一致，需要你选一份作为依据。';
+}
+function upcoming(){
+ if(state.paused)return '';
+ for(let i=1;i<370;i++){
+  const d=add(anchor,i);
+  if(dow(d)>0&&dow(d)<6&&!state.skip.includes(d))return d;
+ }
+ return '';
+}
+function jobs(){
+ return [
+ ['review','周五上线评审',review(),state.edition?'done':'ask','今天 '+state.time],
+ ['interviews','整理本周用户访谈',state.stopped?'已保留前两份摘要，可继续处理第三份。':'3 份已整理 2 份，正在核对第三份记录。',state.stopped?'paused':'active','今天'],
+ ['weekly','渠道周报','自然搜索贡献了本周过半的新增用户。','done','昨天'],
+ ['costs','核对差旅费用','已核对 8 张票据，合计 1,260 元。','done','周三']
+ ];
+}
+function days(n){
+ const start=add(state.date,n===7?-((dow(state.date)+6)%7):-1);
+ return Array.from({length:n},(_,i)=>add(start,i));
+}
+function forDay(d){
+ const list=[];
+ const push=(time,title,key,style='')=>list.push({d,time,title,key,style:d+time<=anchor+now?'past':style});
+ if(dow(d)>0&&dow(d)<6&&(d<anchor||d===anchor||!state.paused&&!state.skip.includes(d)))
+  push('09:00','早间简报','daily:'+d);
+ if(d===anchor)push(state.time,'看评审结论','time','report');
+ if(d===add(anchor,-1))push('15:00','查看渠道周报','weekly','report');
+ if(d===add(anchor,-2))push('14:00','核对差旅费','costs','report');
+ if(d===add(anchor,3))push('10:30','准备选题','ideas','report');
+ state.extra.forEach((r,i)=>{if(r.d===d)push(r.time,r.name,'extra:'+i,'report')});
+ return list.sort((a,b)=>a.time.localeCompare(b.time));
+}
+function clusters(d){
+ const blocks=[];
+ for(const entry of forDay(d)){
+  const last=blocks.at(-1);
+  if(last&&minutes(entry.time)-minutes(last[0].time)<48)last.push(entry);
+  else blocks.push([entry]);
+ }
+ return blocks;
+}
+function nearest(){return forDay(anchor).find(e=>e.time>now)}
+function resultList(q){
+ const term=q.trim().toLowerCase();
+ const entries=[...jobs().map(([key,name,desc,,date])=>[key,name,desc+'　'+date]),
+ ['time','看评审结论','今天 '+state.time+' 提醒我，关联周五上线评审'],
+ ['routine','工作日早间简报',state.paused?'已暂停':'下一次 '+stamp(upcoming())+' 09:00'],
+ ['watch','关注退款复测回信',state.watch?'今天 18:00 结束':'已暂停'],
+ ['chat','上次问过的转化率怎么算？','对话　下单人数除以访客人数'],
+ ...state.extra.map((r,i)=>['extra:'+i,r.name,stamp(r.d)+' '+r.time])];
+ return entries.filter(v=>v.slice(1).join(' ').toLowerCase().includes(term));
+}
+function change(action,value){
+ if(action==='choose')state.edition=value;
+ if(action==='clock')state.time=value;
+ if(action==='stop')state.stopped=!state.stopped;
+ if(action==='rule')state.paused=!state.paused;
+ if(action==='watch')state.watch=!state.watch;
+ if(action==='skip'){const d=upcoming();if(d)state.skip.push(d)}
+ if(action==='new'){state.extra.push(value);state.date=value.d}
+ if(action==='reset')state=initial();
+}
+
+const $=q=>document.querySelector(q), page=$('#page'),sheet=$('#sheet');
+const narrow=matchMedia('(max-width:860px)');
+let timer;
+const view=()=>location.hash==='#routines'?'calendar':['#home','#calendar'].includes(location.hash)?location.hash.slice(1):'tasks';
+const button=(key,label,cls='text')=>'<button class="'+cls+'" data-do="'+esc(key)+'">'+esc(label)+'</button>';
+const actions=(...xs)=>'<div class="actions">'+xs.join('')+'</div>';
+const note=(head,desc)=>'<div class="note"><strong>'+esc(head)+'</strong><small>'+esc(desc)+'</small></div>';
+function symbol(kind){
+ const mark={ask:'<circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 4v-.3"/>',active:'<circle cx="12" cy="12" r="9" stroke="#b8d3c3"/><path d="M12 3a9 9 0 1 1-7.8 13.5"/>',done:'<path d="m5 12 5 5L20 6"/>',paused:'<path d="M9 6v12m6-12v12"/>'}[kind];
+ return mark?'<span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true">'+mark+'</svg></span>':'';
+}
+function row(key,name,desc,kind='',side=''){
+ return '<button class="row '+(kind==='ask'?'hotrow':'')+'" data-do="'+esc(key)+'">'+symbol(kind)+'<span class="grow"><strong>'+esc(name)+'</strong><small>'+esc(desc)+'</small></span>'+(side?'<span class="side">'+esc(side)+'</span>':'')+(kind==='ask'?'':'<span class="arrow">›</span>')+'</button>';
+}
+function tasks(){
+ const groups=[['ask','需要你'],['active','进行中'],['paused','已停止'],['done','已完成']];
+ return '<div class="tasks"><div class="head"><h1>任务</h1></div>'+
+ groups.map(([kind,label])=>{
+  const rows=jobs().filter(j=>j[3]===kind);
+  return rows.length?'<h3 class="'+(kind==='ask'?'hot':'')+'">'+label+'<em>'+rows.length+'</em></h3>'+rows.map(([key,name,desc,_,when])=>row(key,name,key==='review'?desc+'　'+when+' 提醒':desc,kind,kind==='ask'?'选择清单':kind==='active'?'查看进展':key==='review'?'已交付':when)).join(''):'';
+ }).join('')+'</div>';
+}
+function home(){
+ return '<div class="home"><h1>今天想交给我什么？</h1><button class="entry" data-do="new"><span class="grow">提醒我……</span><span class="up">↑</span></button>'+
+ (state.edition?'':'<button class="row" data-do="review"><span class="prompt">需要你 1</span><span class="grow">周五评审，两份清单采用哪一份？</span><span class="arrow">›</span></button>')+'</div>';
+}
+function calendar(){
+ const n=narrow.matches?3:7,ds=days(n),last=ds[n-1];
+ const times=ds.map(forDay),flat=times.flat(),start=Math.min(8,...flat.map(v=>Math.floor(minutes(v.time)/60)));
+ const end=Math.max(19,...flat.map(v=>Math.floor(minutes(v.time)/60)+2));
+ const daily=ds.map((d,i)=>{
+  const events=clusters(d).map((items,i)=>{
+   const e=items.length===1?items[0]:{time:items[0].time,key:'block:'+d+'_'+i,style:'report',title:items.length+' 项安排'};
+   const offset=minutes(e.time)-start*60;
+   return '<button class="event '+e.style+'" data-do="'+esc(e.key)+'" aria-label="'+esc(stamp(d)+' '+e.time+' '+e.title)+'" style="left:3px;right:3px;top:calc(var(--slot) * '+offset/60+' + 2px)"><time>'+e.time+'</time><b>'+esc(e.title)+'</b></button>';
+  }).join('');
+  return '<div class="column '+(d===anchor?'now':'')+'">'+events+(d===anchor?'<div class="marker" style="top:calc(var(--slot) * '+(minutes(now)/60-start)+')" title="11:20"></div>':'')+'</div>';
+ }).join('');
+ const watchStart=ds.findIndex(d=>d>=add(anchor,-2)&&d<=anchor);
+ const watchEnd=ds.filter(d=>d<=anchor).length;
+ const track=state.watch&&watchStart!==-1?'<div class="cols track"><small>关注</small><button data-do="watch" style="grid-column:'+(watchStart+2)+' / '+(watchEnd+2)+'">退款复测回信 · 18 日 18:00 截止</button></div>':'';
+ return '<div class="cal"><div class="head"><h1>日程</h1><div class="pair">'+button('routines','例行与关注')+button('new','＋ 提醒','black')+'</div></div>'+
+ '<div class="bar"><div class="dates">'+stamp(ds[0])+' — '+stamp(last)+'</div><div class="calendar-nav"><button data-do="prev" aria-label="上一段日程">‹</button>'+button('today','今天','todayBtn')+'<button data-do="next" aria-label="下一段日程">›</button></div></div>'+
+ (ds.includes(anchor)?button(nearest().key,'下一项　'+nearest().time+'　'+nearest().title+'　›','topical'):'')+
+ '<div class="week" style="--n:'+n+';--count:'+(end-start)+'"><div class="cols"><div></div>'+
+ ds.map(d=>'<div class="day '+(d===anchor?'now':'')+'">'+(d===anchor?'今天':'周'+week[dow(d)])+'<b>'+Number(d.slice(-2))+'</b></div>').join('')+'</div>'+track+
+ '<div class="timeline" tabindex="0" aria-label="Mori 的日程"><div class="cols hours"><div class="gutter">'+Array.from({length:end-start},(_,i)=>'<span>'+String(i+start).padStart(2,'0')+':00</span>').join('')+'</div>'+daily+'</div></div></div>'+
+ '<div class="meta"><span>仅显示 Mori 的安排</span><span>红线表示现在</span>'+(state.paused?button('routine','工作日简报已暂停'):'')+'</div></div>';
+}
+function draw(keep=false){
+ const y=keep?$('.timeline')?.scrollTop:null;
+ page.innerHTML=view()==='calendar'?calendar():view()==='home'?home():tasks();
+ document.querySelectorAll('nav a').forEach(a=>{if(a.hash==='#'+view())a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
+ const list=$('.timeline');
+ if(list){
+  const size=parseInt(getComputedStyle(list).getPropertyValue('--slot'));
+  const planned=list.querySelector('.column.now .event.report')||list.querySelector('.column.now .marker');
+  list.scrollTop=y??(planned?Math.max(0,parseFloat(getComputedStyle(planned).top)-list.clientHeight+size*1.6):0);
+ }
+}
+
+function modal(title,body,label='Mori'){
+ sheet.innerHTML='<div class="bar"><span class="quiet">'+esc(label)+'</span><button class="x" data-do="close" aria-label="关闭">×</button></div><h2 id="title">'+esc(title)+'</h2>'+body;
+ if(!sheet.open)sheet.showModal();
+ sheet.scrollTop=0;
+ (sheet.querySelector('[autofocus]')||sheet.querySelector('.x')).focus({preventScroll:true});
+}
+function notify(text){clearTimeout(timer);$('#toast').textContent=text;timer=setTimeout(()=>$('#toast').textContent='',3400)}
+function finish(text){
+ const focus=document.activeElement;
+ const key=originKey;
+ if(sheet.open)sheet.close();
+ draw(true);
+ if(key)Array.from(page.querySelectorAll('[data-do]')).find(b=>b.dataset.do===key)?.focus({preventScroll:true});
+ if(focus===document.activeElement&&focus===document.body)page.focus({preventScroll:true});
+ if(text)notify(text);
+}
+let originKey='';
+function results(q){
+ const found=resultList(q);
+ $('#matches').innerHTML=found.length?found.map(x=>row(...x)).join(''):'<p>没有找到相关内容，试试“周报”或“退款”。</p>';
+}
+function act(key){
+ const [cmd,arg]=key.split(':');
+ if(cmd==='close')return sheet.close();
+ if(cmd==='reset'){change('reset');finish('已重置示例');location.hash='tasks';return}
+ if(cmd==='me')return modal('我的','<p>本稿演示任务、日程和搜索。全部资料都是虚构样例。</p>'+row('routines','例行与关注','管理工作日简报和退款复测回信')+'<p><a class="text" href="../diagrams/personal-interaction-v1-0-0.html#mine">查看上版的连接、记忆与偏好示例</a></p>');
+ if(cmd==='review'||cmd==='choose'){
+  if(cmd==='choose'){change('choose',arg);draw(true)}
+  const selected=state.edition;
+  return modal('周五上线评审',(selected?
+    '<p>'+review()+'</p>'+note('使用的资料',selected==='qa'?'测试组 · 今天 10:20 更新的复测版':'产品组 · 昨天 18:40 更新的草稿')+
+    actions(button('again','换一份清单'),button('short','浓缩成一句话')):
+    '<p>测试组今天补了一份复测记录。你希望我按哪份清单出结论？</p>'+
+    row('choose:qa','按今天的复测版核对','测试组　10:20 更新，包含退款重试结果')+row('choose:draft','沿用昨天的草稿','产品组　昨天 18:40 更新，未含复测结果'))+
+    '<h3>关联日程</h3>'+row('time','今天 '+state.time+'　看评审结论','更改这次提醒的时间'),
+    selected?'已完成':'需要你决定');
+ }
+ if(cmd==='again'){state.edition='';draw(true);return act('review')}
+ if(cmd==='short')return modal('评审结论',note('可直接用于评审',state.edition==='qa'?'两项退款重试未通过，建议先修复再上线。':'退款复测结果待补，暂无法确认上线。')+actions(button('review','返回任务')));
+ if(cmd==='interviews'){
+  return modal('整理本周用户访谈','<p>'+jobs()[1][2]+'</p>'+note('已找到的共同问题','两位用户都提到，很难找回上周交付的文档。')+actions(button('stop',state.stopped?'继续整理':'停止整理','soft')),state.stopped?'已停止':'进行中');
+ }
+ if(cmd==='stop'){change('stop');return finish(state.stopped?'已停止，保留整理结果':'已恢复整理')}
+ if(cmd==='weekly')return modal('渠道周报','<p>本周新增 1,240 人，其中 682 人来自自然搜索，占 55%。</p>'+note('下周可以做什么','先核对自然搜索用户的七日留存，再决定是否追加预算。')+'<details><summary>查看来源</summary><p>12 月 17 日的渠道统计表，统计截止当日 12:00。</p></details>'+actions(button('weeklyShort','整理成汇报用的一句话','soft')),'昨天 14:50 已交付');
+ if(cmd==='weeklyShort')return modal('一句话汇报','<p>本周新增用户中有 55% 来自自然搜索，下周重点看留存。</p>'+actions(button('weekly','返回渠道周报')));
+ if(cmd==='costs')return modal('差旅费用','<p>已核对 8 张票据。交通 580 元，住宿 680 元，合计 1,260 元。</p>','周三已交付');
+ if(cmd==='chat')return modal('转化率怎么算？','<p>同一时间段内，下单人数除以访客人数。比如 100 人访问，5 人下单，转化率为 5%。</p>','过去的对话');
+ if(cmd==='ideas')return modal('准备选题','<p>12 月 21 日 10:30 提醒你带上用户访谈摘要。</p>','单次提醒');
+ if(cmd==='block'){
+  const [d,i]=arg.split('_');
+  return modal(stamp(d)+'的安排',clusters(d)[Number(i)].map(e=>row(e.key,e.title,e.time)).join(''),'日程');
+ }
+ if(cmd==='time'){
+  return modal('看评审结论','<p>今天 '+state.time+' 提醒你。只改提醒时间，评审和分析任务保持原样。</p>'+
+    actions(button('clock:13-15','改到 13:15',state.time==='13:15'?'soft':'black'),button('clock:13-30','改到 13:30',state.time==='13:30'?'soft':'black'))+
+    '<h3>关联任务</h3>'+row('review','周五上线评审',review()),'单次提醒');
+ }
+ if(cmd==='clock'){change('clock',arg.replace('-',':'));return finish('提醒时间已更新为今天 '+state.time)}
+ if(cmd==='prev'||cmd==='next'||cmd==='today'){
+  state.date=cmd==='today'?anchor:add(state.date,(cmd==='prev'?-1:1)*(narrow.matches?3:7));
+  draw();page.querySelector('[data-do="'+cmd+'"]').focus({preventScroll:true});return;
+ }
+ if(cmd==='routines')return modal('例行与关注',row('routine','工作日早间简报',state.paused?'已暂停':'下次 '+stamp(upcoming())+' 09:00')+row('watch','关注退款复测回信',state.watch?'今天 18:00 结束':'已暂停'),'日程');
+ if(cmd==='daily')return modal('工作日早间简报','<p>'+stamp(arg)+' 09:00'+(arg<=anchor?' 已交付。包含今日安排和待确认的事项。':' 将整理当天的安排和待确认事项。')+'</p>'+actions(button('routine','管理整条例行安排','soft')),'这一次');
+ if(cmd==='routine')return modal('工作日早间简报','<p>每周一至周五 09:00。'+(state.paused?'已暂停，不再生成新的简报。':'下一次是 '+stamp(upcoming())+'。')+'</p>'+note('已交付的内容会保留','跳过一次只影响下一期。暂停后不再定时运行，恢复时从下一个有效日期开始。')+
+ actions(state.paused?'':button('skip','只跳过 '+stamp(upcoming()),'soft'),button('rule',state.paused?'恢复工作日简报':'暂停工作日简报','black')),'整条例行安排');
+ if(cmd==='rule'){change('rule');return finish(state.paused?'已暂停工作日简报，历史记录已保留':'已恢复工作日简报')}
+ if(cmd==='skip'){const d=upcoming();change('skip');return finish('已跳过 '+stamp(d)+'，下次 '+stamp(upcoming()))}
+ if(cmd==='watch')return modal('关注退款复测回信','<p>只关注测试组在指定邮件线程中的新回复。有结果时告诉你，今天 18:00 结束。</p>'+note(state.watch?'正在关注':'已暂停','上次检查为今天 11:10。尚未收到新回复。')+actions(button('watchSwitch',state.watch?'暂停关注':'恢复关注','soft')),'持续关注');
+ if(cmd==='watchSwitch'){change('watch');return finish(state.watch?'已恢复关注':'已暂停关注')}
+ if(cmd==='search'){
+  modal('搜索','<input autofocus id="query" type="search" autocomplete="off" aria-label="搜索" placeholder="试试周报、访谈、退款…" maxlength="80"><div id="matches"></div>','任务、日程和过去的对话');
+  results('');$('#query').oninput=e=>results(e.target.value);return;
+ }
+ if(cmd==='new')return modal('添加提醒','<form id="new"><label>提醒我做什么<input name="name" autofocus required maxlength="32" placeholder="例如，带上评审材料"></label><label>日期<input type="date" min="'+anchor+'" name="date" required value="'+(state.date>anchor?state.date:anchor)+'"></label><label>时间<input type="time" name="time" required value="16:00"></label><p class="quiet">仅在此示例中展示一次提醒，不会真实通知。</p><p id="error" role="alert"></p><button class="black" type="submit">添加到示例日程</button></form>','单次提醒');
+ if(cmd==='extra'){const r=state.extra[Number(arg)];return modal(r.name,'<p>'+stamp(r.d)+' '+r.time+'，仅提醒一次。</p>'+actions(button('remove:'+arg,'取消这次提醒','soft')),'临时示例')}
+ if(cmd==='remove'){state.extra.splice(Number(arg),1);return finish('已取消示例提醒')}
+}
+document.addEventListener('click',e=>{
+ const target=e.target.closest('button[data-do]');
+ if(!target)return;
+ if(!sheet.open)originKey=target.dataset.do;
+ act(target.dataset.do);
+});
+sheet.addEventListener('submit',e=>{
+ e.preventDefault();
+ const f=new FormData(e.target),name=f.get('name').trim(),d=f.get('date'),time=f.get('time');
+ if(!name||d+time<=anchor+now){$('#error').textContent='请填入提醒内容，时间要晚于 12 月 18 日 11:20。';return}
+ change('new',{name,d,time});finish('已添加 '+stamp(d)+' '+time+' 的示例提醒');location.hash='calendar';draw();
+ const item=Array.from(document.querySelectorAll('.event')).find(el=>el.dataset.do==='extra:'+(state.extra.length-1)||el.dataset.do==='block:'+d+'_'+clusters(d).findIndex(block=>block.some(e=>e.key==='extra:'+(state.extra.length-1))));
+ if(item)item.scrollIntoView({block:'nearest'});
+});
+addEventListener('hashchange',()=>{sheet.close();draw();page.focus({preventScroll:true});window.scrollTo(0,0)});
+narrow.addEventListener('change',()=>draw());
+draw();
+if(location.hash==='#search'||location.hash==='#routines'){
+ const target=location.hash.slice(1);
+ try{history.replaceState(null,'','#'+view())}catch{ /* Some file viewers disallow history updates. */ }
+ act(target);
+}
+</script>
+</body>
+</html>

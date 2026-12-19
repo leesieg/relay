@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mori 的一个入口和四种查看方式 · v2.2.0</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#141413;background:#f6f5f1;font:16px/1.65 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{margin:0 auto;padding:40px 36px;max-width:1180px}
+nav,header,footer{display:flex;align-items:center;gap:20px;flex-wrap:wrap}
+nav{font-size:14px;color:#52514e}
+nav span{flex:1;min-width:220px}
+a{color:#175851;text-underline-offset:5px}
+header{margin:40px 0}
+h1,h2,p{margin:0}
+h1{font-size:clamp(24px,3vw,38px);letter-spacing:-.04em;font-weight:650}
+header p,footer,p{color:#52514e}
+section{display:grid;grid-template-columns:1.05fr 68px 1fr;align-items:stretch}
+article{display:flex;flex-direction:column;background:white;border:1px solid #dedfd9;border-radius:24px;padding:32px;gap:22px}
+h2{font-size:19px;font-weight:600}
+.ask{align-self:flex-end;background:#efefe9;padding:10px 18px;border-radius:16px 16px 4px}
+.focus{background:#e3efed;color:#174543;padding:18px 20px;border-radius:15px}
+.focus div{line-height:1.45;font-size:29px;font-weight:580}
+.focus s{font-weight:400;font-size:21px}
+.focus p{color:#245650}
+strong{font-weight:600}
+.choice{margin-top:8px;font-size:15px}
+.compose{border:1px solid #cdcec9;padding:14px 18px;border-radius:20px;color:#60615b;margin-top:auto}
+.compose span{float:right;font-size:14px}
+aside{display:grid;grid-template-rows:repeat(4,1fr);padding-right:10px}
+aside div{display:flex;justify-content:center;flex-direction:column;position:relative;padding:18px 16px 18px 26px;border-bottom:1px solid #d9dad3}
+aside div:last-child{border:0}
+aside div:before{content:"";position:absolute;left:-34px;width:44px;top:50%;border-top:1px solid #8aa39c}
+aside div:after{content:"";position:absolute;left:7px;top:calc(50% - 3px);width:7px;height:7px;border-radius:50%;background:#326f67}
+aside p{font-size:15px;margin-top:5px}
+.trace{position:relative}
+.trace:before{content:"";position:absolute;top:12.5%;height:75%;left:50%;border-left:1px solid #8aa39c}
+.trace:after{content:"";position:absolute;top:50%;left:0;width:50%;border-top:1px solid #8aa39c}
+footer{font-size:14px;margin-top:28px;justify-content:space-between}
+@media(max-width:800px){main{padding:24px 16px}header{margin:24px 0;gap:12px}header svg{width:44px;height:48px}section{display:block}article{padding:20px;gap:16px}.trace{display:none}aside{border-left:1px solid #8aa39c;margin-left:22px;padding-top:8px}aside div:before{left:0;width:12px}aside div{padding-right:0}nav{gap:12px}nav span{flex-basis:100%}.compose span{display:none}}
+</style>
+</head>
+<body>
+<main>
+<nav><span>Relay　交互 v2.2.0　评审稿</span><a href="../prototype/personal-interaction-v2-2-0.html">打开交互预览</a><a href="../docs/09-personal-interaction-v2-2-0.md">评估方案</a><a href="../docs/00-version-history.md">版本记录</a></nav>
+<header>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 52" width="66" height="72" role="img" aria-label="Mori">
+<circle cx="29" cy="4" r="3" fill="#b1511e"/>
+<path transform="rotate(-7 23 30)" fill="#1e1e1c" d="M24 10C38 10 44 16 45 29C46 43 38 48 25 49C9 50 3 44 3 31C3 16 9 10 24 10Z"/>
+<g fill="#faf8f3"><rect x="16" y="23" width="5.4" height="12.4" rx="2.7"/><rect x="29" y="22.5" width="5.4" height="12.4" rx="2.7"/></g>
+</svg>
+<div><h1>和 Mori 说话，始终在同一个地方</h1>
+<p>四个入口按需展开。查看后回到原来的消息与草稿。</p></div>
+</header>
+<section aria-label="主界面与侧边详情对应关系">
+<article>
+<h2>一直保留的主界面</h2>
+<div class="ask">周六去青岛，时间变了跟我说一声。</div>
+<div><h2>周六的日程提前了 40 分钟。</h2><p>按原时间提醒，离出发只剩 20 分钟。</p></div>
+<div class="focus">飞书日历　北京南到青岛<div><s>08:20</s> → 07:40</div><p>你习惯提前一小时收到提醒。</p></div>
+<div><strong>只调整这一次本机提醒</strong><div class="choice">改到 06:40　　保留 07:20　　查看依据</div></div>
+<div class="compose">和 Mori 说点什么…<span>本次数据范围</span></div>
+</article>
+<div class="trace" aria-hidden="true"></div>
+<aside aria-label="按需展开的四种查看方式">
+<div><h2>进展　办得怎么样了？</h2><p>直接处理等你决定的事，查看正在留意的变化，打开已完成的预算文件。</p></div>
+<div><h2>日程　什么时候？</h2><p>并列查看 06:40 的本机提醒和 07:40 的外部日程。随时核对更改的对象。</p></div>
+<div><h2>搜索　上次说过什么？</h2><p>用“青岛”找回原话、日程和文件。引用一次只作用于下一条消息。</p></div>
+<div><h2>我的　Mori 了解我多少？</h2><p>管理偏好、应用、外部助手、模型和授权。也可以从具体建议直接查依据。</p></div>
+</aside>
+</section>
+<footer><span>共同规则　仅在必要时打扰。外发前确认接收方和内容，操作中随时可停。</span><span>2026-12-19　虚构示例，未实施</span></footer>
+</main>
+</body>
+</html>

@@ -8,15 +8,17 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from . import actions, adapters, dsh
+from . import actions, adapters, dsh, mori
 from .conversation import conversation
+from . import timeline
+from .personal import Personal, next_date
 
-BASE = {"user.message": 100, "user.answer": 100, "task.question": 85, "task.failed": 70,
+BASE = {"task.cancelled":70, "access.closed":0, "access.opened":0, "user.message": 100, "user.answer": 100, "task.question": 85, "task.failed": 70,
         "task.succeeded": 65, "task.progress": 20, "watch.hit": 80, "timer.fire": 80,
         "calendar.change": 55, "mail.in": 40, "im.in": 40, "feed.item": 10}
 EXTERNAL = {"calendar.change", "mail.in", "im.in", "feed.item"}
 DEFAULTS = {"name": "Mori", "handle": "@mori", "theme": "ink", "quiet": True, "limit": 5,
-            "instructions": "", "disabled": []}
+            "learning": True, "instructions": "", "disabled": []}
 NEEDS = ("approval", "blocked", "failed")
 
 
@@ -75,14 +77,39 @@ def present_legacy_reports(tickets, inbox, outbox):
                 o["body"] = "本次简报\n\n" + "\n\n".join(parts[o["id"]])
 
 
-class Engine:
-    def __init__(self, home, clock=time.time):
+class Engine(Personal):
+    members = adapters.NAMES
+    setup = adapters.SETUP
+
+    def available(self, agent):
+        return adapters.available(agent, self.dsh)
+
+    def target(self, agent):
+        return adapters.target(agent)
+
+    def execute(self, job):
+        with self.lock:
+            current = self.ticket(job["id"])
+            if current["stage"] != "working" or current["attempt"] != job["attempt"]:
+                raise ValueError("本次任务已结束。")
+        if job["agent"] == "action":
+            return actions.perform(job["prompt"])
+        return adapters.generate(job["agent"], job["prompt"], self.dsh,
+                                 approved_target=job.get("approved_target"))
+
+    def interrupt(self, tid):
+        # A remote provider may have already begun its work. The local
+        # cancellation fence below never claims to roll back a remote action.
+        return False
+
+    def __init__(self, home, clock=time.time, *, in_memory=False):
+        self.init_personal()
         self.clock = clock
         self.lock = threading.RLock()
         self.home = Path(home)
         self.home.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.dsh = dsh.Config(self.home)
-        self.db = sqlite3.connect(str(self.home / "relay.sqlite3"), check_same_thread=False)
+        self.db = sqlite3.connect(":memory:" if in_memory else str(self.home / "relay.sqlite3"), check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.executescript(Path(__file__).with_name("schema.sql").read_text())
         with self.tx():
@@ -102,6 +129,11 @@ class Engine:
                     ("digest", "每日简报", next_day(self.now, 8), "daily"),
                 ):
                     self.follow(kind, title, due, cadence)
+            for t in self.rows("""SELECT t.id FROM tickets t JOIN pi_tickets p ON p.ticket=t.id
+                                  WHERE t.stage IN ('queued','approval','working')"""):
+                self.close_questions(t["id"])
+                self.finish(t["id"], "服务已重启，原任务的执行上下文已失效。请核对已执行的操作后重新提问，未自动重试。", False)
+            self.refresh_reviews()
             # A process may have died after dispatch but before recording its result.
             # Never replay a possibly billable assignment without fresh consent.
             for t in self.rows("SELECT * FROM tickets WHERE stage='working'"):
@@ -151,6 +183,7 @@ class Engine:
         else:
             mid=self.q("INSERT INTO memory(body,created,source) VALUES(?,?,?)",body,self.now,source).lastrowid
         self.index("note:"+str(mid),body)
+        return mid
 
     def follow(self, kind, title, due, cadence=""):
         return self.q("INSERT INTO follows(kind,title,due,cadence,created) VALUES(?,?,?,?,?)",
@@ -174,7 +207,9 @@ class Engine:
             raise ValueError("承诺没有可用的跟进项。")
         now = self.now
         if active and not must and intent == "send":
-            if self.one("""SELECT o.id FROM outbox o JOIN inbox i ON i.id=o.event
+            # A new assignment can legitimately return the same answer. Only
+            # repeated alerts share a notification, never distinct attempts.
+            if purpose == "alert" and not self.one("SELECT 1 FROM inbox WHERE id=? AND kind='watch.hit'",eid) and self.one("""SELECT o.id FROM outbox o JOIN inbox i ON i.id=o.event
                 WHERE o.body=? AND o.published IS NOT NULL AND i.thread=(SELECT thread FROM inbox WHERE id=?)""", body, eid):
                 intent, reason = "silent", "同一线索已告知相同内容"
             elif self.get("quiet") and datetime.fromtimestamp(now).hour not in range(8, 22):
@@ -209,12 +244,12 @@ class Engine:
         if due is not None and (type(due) is not int or not 0 < due < 4102444800):
             raise ValueError("due 应为 Unix 秒。")
         eid = self.event(kind, body, src, key, thread, due=due)
-        watches = [f for f in self.rows("SELECT * FROM follows WHERE kind='watch' AND status='active' AND due>?", self.now)
+        watches = [f for f in self.rows("SELECT * FROM follows WHERE kind='watch' AND status='active' AND due>? AND NOT EXISTS (SELECT 1 FROM subscription WHERE follow=follows.id)", self.now)
                    if f["title"].casefold() in body.casefold()]
         if watches:
             self.q("UPDATE inbox SET status='done',outcome='自动处理',reason='命中已登记的关注项' WHERE id=?", eid)
-            w = self.event("watch.hit", body, "watch", str(eid), thread, follow=watches[0]["id"])
-            self.emit(w, "alert", f"关注命中「{watches[0]['title']}」\n{src[7:]}：{body}", active=True, must=True)
+            for watch in watches:
+                self.watch_update(watch, "watch:"+src[7:], str(watch["id"])+":"+str(eid), body, self.now)
             self.drain_thread(thread)
         else:
             e = self.one("SELECT * FROM inbox WHERE id=?", eid)
@@ -272,7 +307,7 @@ class Engine:
         self.emit(eid, "ack", body, promise=fid)
 
     def prompt(self, task, context="", private=False):
-        recalled=self.recall(task)
+        recalled=[] if getattr(self.scope,"topic",None) and not private else self.recall(task)
         if not recalled and private:
             recalled=self.rows("SELECT 'note:'||id ref,body FROM memory ORDER BY id DESC LIMIT 3")
         memo = "\n".join(f"[{r['ref']}] "+r["body"][:700] for r in recalled)
@@ -280,18 +315,67 @@ class Engine:
                 "\n用户指令：\n" + self.get("instructions")[:2000] + "\n相关上下文：\n" + context[:6000] + "\n本机检索片段：\n"+memo[:3000] +
                 "\n本次任务：\n" + task)
 
-    def delegate(self, eid, task, agent, parent=None, tid=None, context=""):
-        ready = adapters.available(agent, self.dsh) and agent not in self.get("disabled")
+    def review(self, event):
+        with self.lock:
+            return self.one("SELECT * FROM reviews WHERE event=?", event)
+
+    def save_review(self, event, tid):
+        t = self.ticket(tid)
+        target = self.target(t["agent"]) if t["agent"] != "action" else ""
+        self.q("INSERT INTO reviews(event,ticket,agent,prompt,target) VALUES(?,?,?,?,?)",
+               event, tid, t["agent"], t["prompt"], target)
+
+    def review_matches(self, t, review):
+        return (review and review["ticket"] == t["id"] and review["agent"] == t["agent"]
+                and review["prompt"] == t["prompt"]
+                and (t["agent"] == "action" or review["target"] == self.target(t["agent"])))
+
+    def refresh_reviews(self):
+        # A pre-upgrade or changed destination needs a new question ID. A page
+        # left open before restart must never be able to approve the new scope.
+        for t in self.rows("SELECT * FROM tickets WHERE stage='approval' AND agent!='action'"):
+            old = self.one("SELECT * FROM inbox WHERE ticket=? AND outcome='需要你' ORDER BY id DESC LIMIT 1",t["id"])
+            if not old or self.review_matches(t,self.review(old["id"])):
+                continue
+            tid = t["id"]
+            self.q("UPDATE inbox SET outcome='已失效' WHERE id=?",old["id"])
+            msg = f"请重新核对 {self.members[t['agent']]} 的服务地址和本次提交的完整文本。"
+            event = self.event("task.question",msg,"team",f"request:{old['id']}:{tid}",f"T-{tid}",tid)
+            self.save_review(event,tid)
+            self.emit(event,"question",msg,must=True,ticket=tid)
+
+    def queue_direct(self, eid, task, agent, prompt, reason):
+        """An explicit local request, or an already authorized window turn."""
+        self.evaluate(eid, "H1", reason)
+        tid = self.q("""INSERT INTO tickets(title,agent,horizon,stage,prompt,created,attempt)
+            VALUES(?,?,'H1','queued',?,?,1)""",task,agent,prompt,self.now).lastrowid
+        self.q("UPDATE inbox SET ticket=? WHERE id=?", tid,eid)
+        self.save_review(eid,tid)
+        # Bind dispatch to the original request; no synthetic approval event.
+        self.q("UPDATE reviews SET approved_by=?,attempt=1 WHERE event=?",eid,eid)
+        self.emit(eid,"ack","正在本机处理。",ticket=tid)
+        return tid
+
+    def delegate(self, eid, task, agent, parent=None, tid=None, context="", *, suffix="", prepared=None):
+        ready = self.available(agent) and agent not in self.get("disabled")
         stage = "approval" if ready else "blocked"
-        prompt = self.prompt(task, context, private=agent == "local")
+        prompt = prepared if prepared is not None else self.prompt(task, context, private=agent == "local") + suffix
+        if ready and agent == "local" and not parent and not tid and prepared is None:
+            return self.queue_direct(eid,task,agent,prompt,"使用本机模型处理文本和相关上下文，长任务继续在后台运行")
         if tid:
+            if parent:
+                self.q("UPDATE tickets SET stage='collecting',ended=NULL WHERE id=?",parent)
             self.q("UPDATE tickets SET title=?,stage=?,prompt=?,result='',ended=NULL WHERE id=?", task, stage, prompt, tid)
         else:
             tid = self.q("INSERT INTO tickets(title,agent,horizon,stage,prompt,created,parent) VALUES(?,?,'H2',?,?,?,?)",
                          task, agent, stage, prompt, self.now, parent).lastrowid
-        msg = (f"交给 {adapters.NAMES[agent]} 处理「{task[:140]}」？只提交审批卡所列文本，可能消耗模型额度。"
-               if ready else f"{adapters.NAMES[agent]} 尚不可用，没有发出请求。{adapters.SETUP[agent]} 若已暂停，请先在团队中启用。")
+        msg = (f"交给 {self.members[agent]} 处理「{task[:140]}」？只提交审批卡所列文本，可能消耗模型额度。"
+               if ready else f"{self.members[agent]} 尚不可用，没有发出请求。{self.setup[agent]} 若已暂停，请先在团队中启用。")
+        if ready and agent == "freefall":
+            msg = "允许本机读取当前计算器窗口吗？"
         e = self.event("task.question", msg, "team", f"request:{eid}:{tid}", f"T-{tid}", tid)
+        if ready:
+            self.save_review(e, tid)
         self.emit(e, "question", msg, must=True, ticket=tid)
         self.q("UPDATE inbox SET status='done',outcome='已处理',ticket=? WHERE id=?", parent or tid, eid)
         return tid
@@ -300,6 +384,8 @@ class Engine:
         body = text(data.get("text"), 12000)
         tid = data.get("ticket")
         reply = data.get("reply_to")
+        if data.get("screen") or re.match(r"^@(?:freefall|计算器)(?:\s|$)",body,re.I):
+            raise ValueError("尚未连接计算器，没有读取窗口。")
         source = "private-im" if data.get("origin")=="private-im" else "desktop"
         eid = self.event("user.message", body, source, key, f"T-{tid}" if tid else f"reply:{reply}" if reply else "chat",
                          ticket=self.ticket(tid)["id"] if tid else None)
@@ -325,14 +411,13 @@ class Engine:
             agent = self.ticket(old["ticket"])["agent"] if old and old["ticket"] else None
             if not origin or agent=="action" or agent and old["purpose"]!="result":
                 raise ValueError("这条答复不可用于追问；可以取消引用，单独发送。")
-            if agent not in adapters.NAMES:
+            if agent not in self.members:
                 agent = next((a for a in ("local","dsh","gpt","cc","devin","grok")
-                              if adapters.available(a, self.dsh) and a not in self.get("disabled")), "dsh")
+                              if self.available(a) and a not in self.get("disabled")), "dsh")
             self.evaluate(eid, "H2", "引用已发布的具体答复，重新核对交接内容")
             question = self.one("SELECT body FROM inbox WHERE id=?", origin)["body"]
-            new_tid = self.delegate(eid, body, agent, context="原问题：\n"+question[:1800]+"\n引用的答复：\n"+old["body"])
-            if attachment:
-                self.q("UPDATE tickets SET prompt=prompt||? WHERE id=?", attachment, new_tid)
+            self.delegate(eid, body, agent, context="原问题：\n"+question[:1800]+"\n引用的答复：\n"+old["body"],
+                          suffix=attachment)
             return
         if tid:
             t = self.ticket(tid)
@@ -346,9 +431,8 @@ class Engine:
                 self.emit(eid, "ack", f"已把补充记在 T-{tid}。本轮调用的内容不变，返回后会用同一任务准备下一轮。", ticket=tid)
                 return
             self.close_questions(tid)
-            self.delegate(eid, body, t["agent"], t["parent"], tid, t["prompt"][-2800:] + "\n" + past_answer(t["agent"],t["result"])[-2800:])
-            if attachment:
-                self.q("UPDATE tickets SET prompt=prompt||? WHERE id=?",attachment,tid)
+            self.delegate(eid, body, t["agent"], t["parent"], tid,
+                          t["prompt"][-2800:] + "\n" + past_answer(t["agent"],t["result"])[-2800:], suffix=attachment)
             return
         if "external_action" in data:
             details = data["external_action"]
@@ -360,6 +444,7 @@ class Engine:
             self.evaluate(eid,"H2","对外动作需要一次性、参数绑定的授权")
             self.q("UPDATE inbox SET ticket=?,outcome='已处理',status='done' WHERE id=?",tid,eid)
             e=self.event("task.question",title,"channel",f"action:{tid}",f"T-{tid}",tid)
+            self.save_review(e,tid)
             self.emit(e,"question",title+"。请核对完整内容后批准；批准前不会提交。",must=True,ticket=tid)
             return
         if "follow" in data:
@@ -398,32 +483,22 @@ class Engine:
             self.emit(eid, "answer", f"我是{self.get('name')}。你可以说「10分钟后提醒我休息」或「记住：周报先写结论」。想找成员一起做，就告诉我具体任务。")
         elif body.strip("？?。") in ("几点了", "现在几点", "今天几号"):
             self.emit(eid, "answer", datetime.fromtimestamp(self.now).strftime("本机时间 %Y-%m-%d %H:%M"))
+        elif not attachment and (answer := mori.calculate(body)) is not None:
+            self.evaluate(eid, "H1", "本机直接计算")
+            self.emit(eid, "answer", answer)
         else:
-            aliases = {"dsh": "dsh", "devin": "devin", "gpt": "gpt", "grok": "grok", "claude": "cc", "cc": "cc", "local": "local"}
-            agents = list(dict.fromkeys(aliases[x.lower()] for x in re.findall(r"@(dsh|devin|gpt|grok|claude|cc|local)\b", body, re.I)))
-            explicit = bool(agents)
-            if not explicit:
-                preferred = "devin" if re.search(r"代码|仓库|bug|编程", body, re.I) else "grok" if re.search(r"舆情|新闻", body) else "dsh"
-                order = ("local", preferred, "gpt", "cc", "devin", "grok") if preferred=="dsh" else (preferred, "dsh", "local", "gpt")
-                agents = [next((a for a in order
-                                if adapters.available(a, self.dsh) and a not in self.get("disabled")), preferred)]
+            agents = mori.members(body, lambda a: self.available(a) and a not in self.get("disabled"))
             context = self.recent_dialogue(eid)
-            if not explicit and agents==["local"] and len(body)<1500 and adapters.available("local"):
-                # Start one local inference; if it takes >30s transfer ownership, do not pay for a second call.
-                tid = self.q("INSERT INTO tickets(title,agent,horizon,stage,prompt,created,attempt) VALUES(?,'local','H1','queued',?,?,1)",
-                             body, self.prompt(body, context, private=True)+attachment, self.now).lastrowid
-                self.evaluate(eid, "H1", "本地模型限时处理；超过 30 秒保留当前执行转后台")
-                self.q("UPDATE inbox SET ticket=? WHERE id=?", tid, eid)
-                self.emit(eid, "ack", "正在本机处理，不会把内容发到云端。", ticket=tid)
-                return
             self.evaluate(eid, "H2", "指定成员、多步任务或需要外部模型；先核对交接包")
             parent = None
             if len(agents) > 1:
                 parent = self.q("INSERT INTO tickets(title,agent,horizon,stage,prompt,created) VALUES(?,'team','H2','collecting','',?)", body, self.now).lastrowid
             for a in agents:
-                tid=self.delegate(eid, body, a, parent, context=context)
-                if attachment:
-                    self.q("UPDATE tickets SET prompt=prompt||? WHERE id=?",attachment,tid)
+                local_context = self.local_dialogue(eid,context) if a=="local" and not parent else context
+                self.delegate(eid, body, a, parent, context=local_context, suffix=attachment)
+
+    def local_dialogue(self, before, context):
+        return context
 
     def ticket(self, tid):
         t = self.one("SELECT * FROM tickets WHERE id=?", tid)
@@ -434,38 +509,87 @@ class Engine:
     def close_questions(self, tid):
         self.q("UPDATE inbox SET outcome='你已回答' WHERE ticket=? AND outcome='需要你'", tid)
 
+    def _approval_available(self, ticket):
+        return self.available(ticket["agent"])
+
     def decide(self, tid, choice, key, review):
+        if type(tid) is not int or type(review) is not int:
+            raise ValueError("任务或确认版本无效。")
         t = self.ticket(tid)
-        if t["stage"] not in NEEDS or choice not in ("approve", "reject", "retry"):
+        if choice == "stop":
+            return self.stop_task(t,review)
+        if choice in ("retry","local","approve") and self.one("SELECT ticket FROM pi_tickets WHERE ticket=?",tid):
+            if t["stage"] != "approval" or choice != "approve" or tid not in getattr(self, "runs", {}):
+                raise ValueError("请核对已执行的操作并重新提问，不会重放旧的 Mori 任务。")
+        if t["stage"] not in NEEDS or choice not in ("approve", "reject", "retry","local"):
             raise ValueError("这个决定已失效，请刷新。")
         question = self.one("SELECT id FROM inbox WHERE ticket=? AND outcome='需要你' ORDER BY id DESC LIMIT 1", tid)
         if not question or question["id"] != review:
             raise ValueError("交接包已更新，请重新查看这次要提交的内容。")
+        if choice == "local":
+            if (t["stage"]!="blocked" or t["attempt"] or t["parent"] or
+                t["agent"] not in ("codex","dsh","devin","cc","gpt","grok") or
+                "local" in self.get("disabled") or not self.available("local")):
+                raise ValueError("任务或本机模型已变化，请刷新。")
+            self.close_questions(tid)
+            eid=self.event("user.answer","改由本机处理","desktop",key,f"T-{tid}",tid)
+            self.q("UPDATE tickets SET agent='local',horizon='H1',stage='queued',created=?,attempt=1 WHERE id=?",self.now,tid)
+            self.save_review(review,tid)
+            self.q("UPDATE reviews SET approved_by=?,attempt=1 WHERE event=?",eid,review)
+            self.emit(eid,"ack","已切换到本机模型，未向外发送。",ticket=tid)
+            return
         msg = {"approve": "批准提交", "reject": "不再处理", "retry": "重新准备审批"}[choice] + f" T-{tid}"
         eid = self.event("user.answer", msg, "desktop", key, f"T-{tid}", tid)
         self.close_questions(tid)
         if choice == "reject":
             self.q("UPDATE tickets SET stage='cancelled',ended=? WHERE id=?", self.now, tid)
             self.emit(eid, "answer", "已取消，没有再次发起调用。", ticket=tid)
-            self.collect(t["parent"])
+            self.collect(t["parent"],eid)
         elif choice == "retry" and t["stage"] != "approval":
             if t["agent"] == "action":
                 raise ValueError("对外动作不能重放。请核查最终状态，如确需再次执行，请创建新的审批。")
-            self.delegate(eid, t["title"], t["agent"], t["parent"], tid)
-            self.q("UPDATE tickets SET prompt=? WHERE id=?",t["prompt"],tid)
+            self.delegate(eid, t["title"], t["agent"], t["parent"], tid, prepared=t["prompt"])
         elif choice == "approve" and t["stage"] == "approval":
-            if t["agent"] != "action" and (not adapters.available(t["agent"], self.dsh) or t["agent"] in self.get("disabled")):
+            if t["agent"] != "action" and (not self._approval_available(t) or t["agent"] in self.get("disabled")):
                 raise ValueError("成员不可用，请先检查团队配置。")
+            # Older typed actions already carry an immutable payload in the ticket.
+            if t["agent"] == "action" and not self.review(review):
+                self.save_review(review,tid)
+            if not self.review_matches(t,self.review(review)):
+                raise ValueError(adapters.TARGET_CHANGED)
+            self.q("UPDATE reviews SET approved_by=?,attempt=? WHERE event=?",eid,t["attempt"]+1,review)
             self.q("UPDATE tickets SET stage='queued',attempt=attempt+1 WHERE id=?", tid)
             self.emit(eid, "ack", "已批准本次对外提交；提交结果会回到这个任务。" if t["agent"]=="action" else
-                      f"已排给 {adapters.NAMES[t['agent']]}，开始后最多等待 2 分钟；失败会带回原因。", ticket=tid)
+                      f"已排给 {self.members[t['agent']]}，开始后最多等待 2 分钟；失败会带回原因。", ticket=tid)
         else:
             raise ValueError("请先查看新的审批卡。")
+
+    def stop_task(self,t,attempt):
+        tid=t["id"]
+        if (type(attempt) is not int or t["attempt"]!=attempt or t["stage"] not in ("queued","working")
+            or t["agent"] in ("action","team") or t["parent"]):
+            raise ValueError("这次处理已结束或不支持停止，请刷新。")
+        if self.one("SELECT event FROM inputs WHERE ticket=? AND applied=0",tid):
+            raise ValueError("仍有等待处理的补充要求，无法一起停止。")
+        body = "已停止本次处理。"
+        if t["stage"] == "working" and not self.interrupt(tid):
+            body = ("已停止等待。本机模型可能仍在计算。" if t["agent"] == "local"
+                    else "已停止接收这次回答。服务方可能仍在处理或计费。")
+        self.q("UPDATE tickets SET stage='cancelled',ended=? WHERE id=?",self.now,tid)
+        e=self.event("task.cancelled",body,"desktop",f"finish:{tid}:{attempt}",f"T-{tid}",tid)
+        self.emit(e,"answer",body,ticket=tid)
 
     def claim(self):
         with self.tx():
             t = self.one("SELECT * FROM tickets WHERE stage='queued' ORDER BY id LIMIT 1")
             if t:
+                review = self.one("SELECT * FROM reviews WHERE ticket=? AND attempt=?",t["id"],t["attempt"])
+                # Only legacy typed actions have their own frozen payload.
+                if not (t["agent"]=="action" and not review):
+                    if not self.review_matches(t,review) or not review["approved_by"]:
+                        self.finish(t["id"],adapters.TARGET_CHANGED,False)
+                        return None
+                    t["approved_target"] = review["target"]
                 if t["agent"] in self.get("disabled"):
                     self.finish(t["id"], "成员已暂停，本次没有调用。", False)
                     return None
@@ -474,36 +598,70 @@ class Engine:
                 self.emit(e, "ack", "成员开始处理", "silent", "进度已更新，不单独打扰", ticket=t["id"])
             return t
 
-    def finish(self, tid, result, success):
+    def finish(self, tid, result, success, *, attempt=None):
         t = self.ticket(tid)
+        if t["stage"]=="cancelled" or (attempt is not None and
+                (t["attempt"]!=attempt or t["stage"]!="working")):
+            return
         self.q("UPDATE tickets SET stage=?,result=?,ended=? WHERE id=?", "done" if success else "failed", result, self.now, tid)
         e = self.event("task.succeeded" if success else "task.failed", result, "team",
                        f"finish:{tid}:{t['attempt']}", f"T-{tid}", tid)
         self.emit(e, "result" if success else "question", result, "silent" if t["parent"] and success else "send",
-                  "交给主任务汇总" if t["parent"] and success else "用户托付的任务回报", active=success and t["horizon"]!="H1", must=not success, ticket=tid)
+                  "交给主任务汇总" if t["parent"] and success else "用户托付的任务回报", active=success and t["agent"] not in ("local","freefall") and t["horizon"]!="H1", must=not success, ticket=tid)
+        if success:
+            self.collect(t["parent"],e)
         inputs = self.rows("SELECT * FROM inputs WHERE ticket=? AND applied=0 ORDER BY event", tid)
         if inputs:
             self.close_questions(tid)
             self.q("UPDATE inputs SET applied=1 WHERE ticket=? AND applied=0", tid)
             latest = inputs[-1]["event"]
             self.delegate(latest, "续办："+self.one("SELECT body FROM inbox WHERE id=?",latest)["body"][:300], t["agent"], t["parent"], tid,
-                          t["prompt"][-2800:] + "\n上一轮回报：" + result[-2800:])
-            self.q("UPDATE tickets SET prompt=prompt||? WHERE id=?", "\n本轮追加：\n"+"\n".join(r["body"] for r in inputs),tid)
-            return
-        self.collect(t["parent"])
+                          t["prompt"][-2800:] + "\n上一轮回报：" + result[-2800:],
+                          suffix="\n本轮追加：\n"+"\n".join(r["body"] for r in inputs))
 
-    def collect(self, parent):
+    def collect(self, parent, trigger):
         if not parent:
             return
-        children = self.rows("SELECT * FROM tickets WHERE parent=? ORDER BY id", parent)
-        if any(t["stage"] not in ("done", "cancelled") for t in children):
+        children = self.rows("SELECT id,agent,stage FROM tickets WHERE parent=? ORDER BY id", parent)
+        # A new edit clears tickets.result. Build from completed contributions
+        # so an unrelated pending edit cannot erase a peer's previous answer.
+        reports = self.rows("""SELECT i.id,i.ticket,i.kind,i.body FROM inbox i
+            JOIN tickets t ON t.id=i.ticket JOIN outbox o ON o.event=i.id
+            WHERE t.parent=? AND (i.kind='task.succeeded' OR (i.kind='user.answer' AND o.purpose='answer'))
+            ORDER BY i.id""",parent)
+        first_round = not self.ticket(parent)["result"]
+        parts, updates = {}, []
+        for r in reports:
+            if first_round and r["ticket"] in parts:
+                updates.append(r)
+            else:
+                parts[r["ticket"]] = r
+        if len(parts) != len(children):
             return
-        result = "\n\n".join(f"{adapters.NAMES[t['agent']]}：\n" + (t["result"] if t["stage"] == "done" else "已取消") for t in children)
-        self.q("UPDATE tickets SET stage='done',result=?,ended=? WHERE id=?", result, self.now, parent)
-        e = self.event("task.succeeded", result, "team", f"collect:{parent}:{max(t['attempt'] for t in children)}:{self.q('SELECT max(id) FROM inbox').fetchone()[0]}", f"T-{parent}", parent)
-        self.emit(e, "result", result, active=True, ticket=parent)
+
+        def publish(key):
+            lines = []
+            for c in children:
+                r = parts[c["id"]]
+                body = past_answer(c["agent"],r["body"]) if r["kind"]=="task.succeeded" else "已取消"
+                lines.append(f"{self.members[c['agent']]}：\n{body}")
+            result = "\n\n".join(lines)
+            e = self.event("task.succeeded",result,"team",f"collect:{parent}:{key}",f"T-{parent}",parent)
+            self.emit(e,"result",result,active=True,ticket=parent)
+            return result
+
+        result = publish("initial" if first_round else f"from:{trigger}")
+        # A fast member may have completed revisions before a slower peer's first report.
+        for r in updates:
+            parts[r["ticket"]] = r
+            result = publish(f"from:{r['id']}")
+        done = all(t["stage"] in ("done","cancelled") for t in children)
+        self.q("UPDATE tickets SET stage=?,result=?,ended=? WHERE id=?",
+               "done" if done else "collecting",result,self.now if done else None,parent)
 
     def dream(self):
+        if not self.get("learning"):
+            return 0
         last = self.one("SELECT coalesce(max(last_event),0) n FROM chunks")["n"]
         group = []
         def save_chunk():
@@ -511,7 +669,10 @@ class Engine:
                 summary = "\n".join(r["body"][:240] for r in group[:5])
                 self.q("INSERT INTO chunks VALUES(?,?,?,?,?)", group[0]["id"], group[-1]["id"], group[0]["ticket"], summary, group[-1]["created"])
                 self.index("chat:"+str(group[0]["id"]),summary)
-        for row in self.rows("SELECT * FROM inbox WHERE kind LIKE 'user.%' AND id>? ORDER BY id", last):
+        for row in self.rows("""SELECT * FROM inbox WHERE kind LIKE 'user.%' AND id>?
+                AND NOT EXISTS (SELECT 1 FROM excluded_memory x WHERE x.event=inbox.id)
+                AND NOT EXISTS (SELECT 1 FROM tickets t WHERE t.id=inbox.ticket AND t.agent='freefall')
+                ORDER BY id""", last):
             if group and (row["ticket"] != group[0]["ticket"] or row["created"]-group[-1]["created"]>1800 or len(group)>=5):
                 save_chunk()
                 group = []
@@ -533,34 +694,46 @@ class Engine:
 
     def tick(self):
         with self.tx():
-            for t in self.rows("SELECT * FROM tickets WHERE horizon='H1' AND stage IN ('working','queued') AND created<=?", self.now-30):
+            self.expire_watches()
+            for t in self.rows("SELECT * FROM tickets WHERE horizon='H1' AND stage IN ('working','queued') AND created<=?", self.now-15):
                 self.q("UPDATE tickets SET horizon='H2' WHERE id=?", t["id"])
                 e = self.event("task.progress", "短程预算已用完，原调用继续在后台运行", "team", f"promote:{t['id']}", f"T-{t['id']}", t["id"])
                 self.evaluate(e, "H2", "转交原调用及交接包，没有重复派单")
-                self.emit(e, "ack", "这件事花的时间比预期长，已转后台。你可以继续聊。", ticket=t["id"])
+                self.emit(e, "ack", "已转后台，可继续提问。", "silent", "沿用原调用", ticket=t["id"])
             for f in self.rows("SELECT * FROM follows WHERE status='active' AND due<=? ORDER BY due,id", self.now):
                 k, fid = f["kind"], f["id"]
-                e = self.event("timer.fire", f["title"], "timer", f"{fid}:{f['due']}", f"F-{fid}", follow=fid)
+                # Drain real input before creating the maintenance event itself.
                 if k in ("sweep", "digest"):
                     for row in self.rows("SELECT DISTINCT thread FROM inbox WHERE status='pending'"):
                         self.drain_thread(row["thread"])
+                e = self.event("timer.fire", f["title"], "timer", f"{fid}:{f['due']}", f"F-{fid}", follow=fid)
+                link = self.one("SELECT * FROM appointments WHERE follow=?",fid)
                 if k == "digest":
-                    parts = self.rows("SELECT * FROM outbox WHERE exit='digest' AND digest IS NULL ORDER BY id")
+                    self.calendar_guards()
+                    parts = self.rows("""SELECT o.* FROM outbox o JOIN inbox i ON i.id=o.event
+                        LEFT JOIN subscription s ON s.follow=i.follow
+                        WHERE o.exit='digest' AND o.digest IS NULL
+                        AND (i.kind<>'watch.hit' OR s.follow IS NULL OR (s.error='' AND s.last>=?))
+                        ORDER BY o.id""", self.now-600)
                     if parts and (not self.get("quiet") or datetime.fromtimestamp(self.now).hour in range(8, 22)):
                         msg = "本次简报\n\n" + "\n\n".join(p["body"] for p in parts)
                         oid = self.emit(e, "result", msg)
-                        self.q("UPDATE outbox SET digest=?,published=? WHERE exit='digest' AND digest IS NULL", oid, self.now)
+                        self.db.executemany("UPDATE outbox SET digest=?,published=? WHERE id=?",
+                                            [(oid,self.now,p["id"]) for p in parts])
                         self.q("UPDATE inbox SET outcome='告诉了你',reason='已随简报发布' WHERE id IN (SELECT event FROM outbox WHERE digest=?)", oid)
                         self.q("UPDATE inbox SET outcome='告诉了你',reason='已随简报发布' WHERE id IN (SELECT r.event FROM outbox_refs r JOIN outbox o ON o.id=r.outbox WHERE o.digest=?)",oid)
                     else:
                         self.emit(e, "ack", f["title"], "silent", "没有待发内容，或仍在安静时段")
                 elif k == "reminder":
-                    self.emit(e, "alert", "到时间了：" + f["title"], must=True)
+                    self.unbind_calendar(fid)
+                    self.fire_reminder(f, e, link)
                 else:
                     why = f"处理了 {self.dream()} 组反馈" if k == "dream" else "关注已到期" if k == "watch" else "已整理积压事件"
                     self.emit(e, "ack", f["title"], "silent", why)
                 if f["cadence"]:
-                    due = self.now + 7200 if f["cadence"] == "2h" else self.next_daily(f["due"])
+                    due = self.now + 7200 if f["cadence"] == "2h" else next_date(max(self.now,link["anchor"]) if link else self.now, link["anchor"] if link else f["due"], f["cadence"])
+                    if link:
+                        self.q("UPDATE appointments SET anchor=? WHERE follow=?",due,fid)
                     self.q("UPDATE follows SET due=? WHERE id=?", due, fid)
                 else:
                     self.q("UPDATE follows SET status='ended' WHERE id=?", fid)
@@ -578,24 +751,64 @@ class Engine:
 
     def command(self, action, d):
         key = text(d.get("request_id"), 160)
+        fingerprint = hashlib.sha256((action + json.dumps(d, sort_keys=True)).encode()).hexdigest()
+        unified = action=="chat" and "mori" in d
+        if unified:
+            with self.lock:
+                prior = self.one("SELECT action FROM requests WHERE id=?",key)
+                if prior:
+                    if prior["action"]!=fingerprint:
+                        raise ValueError("请求编号已被另一项操作使用。")
+                    return timeline.receipt(self,key)
+                d = timeline.prepare(self,d)
+        plan = timeline.overlapping(self,d) if unified else None
+        if plan is None and action=="chat" and d.get("topic"):
+            plan = self.plan_topic(d)
+        picked = None
+        if action == "chat" and d.get("topic") and isinstance(d.get("resources"), list) and len(d["resources"]) == 1:
+            with self.lock:
+                seen = self.one("SELECT 1 FROM requests WHERE id=?", key)
+                if not seen and d.get("resolve") and not self.one("SELECT 1 FROM pending_material WHERE topic=?", d.get("topic")):
+                    raise ValueError("这项选择已经处理。")
+            if not seen:
+                if d.get("linked") is True:
+                    if (set(d)-{"request_id","text","resources","resolve","topic","linked","model_version"}
+                            or re.search(r"@[a-z]+",text(d.get("text"),12000),re.I)):
+                        raise ValueError("群消息与所引文档只能单独交给本机分析。")
+                picked = self.read_pick(d["resources"][0], d.get("linked") is True)
         with self.tx():
-            fingerprint = hashlib.sha256((action + json.dumps(d, sort_keys=True)).encode()).hexdigest()
             seen = self.one("SELECT action FROM requests WHERE id=?", key)
             if seen:
                 if seen["action"] != fingerprint:
                     raise ValueError("请求编号已被另一项操作使用。")
+                if unified:
+                    return timeline.receipt(self,key)
+                if action=="chat" and d.get("topic"):
+                    return self.one("""SELECT u.topic FROM turns u JOIN inbox i ON u.event=i.id
+                        WHERE i.source='desktop' AND i.dedup=?""",key)
                 return
-            self.q("INSERT INTO requests VALUES(?,?)", key, fingerprint)
             if action == "chat":
-                self.chat(d, key)
+                result = self.personal_chat(d, key, picked, plan)
+                if not result or not any(k in result for k in ("choices","watch","chooseWatch")):
+                    self.q("INSERT INTO requests VALUES(?,?)", key, fingerprint)
+                return timeline.receipt(self,key,result) if unified else result
+            self.q("INSERT INTO requests VALUES(?,?)", key, fingerprint)
+            if action == "attention":
+                self.attend(d)
+            elif action == "forget":
+                self.clear_memory(d.get("id"))
+            elif action == "drop-material":
+                topic = timeline.pending_topic(self,d["event"]) if "event" in d else d.get("topic")
+                if not self.q("DELETE FROM pending_material WHERE topic=?", topic).rowcount:
+                    raise ValueError("已经处理过。")
             elif action == "decision":
                 self.decide(d.get("id"), d.get("choice"), key, d.get("review"))
             elif action == "settings":
-                for k in ("name", "handle", "theme", "quiet", "limit", "instructions"):
+                for k in ("name", "handle", "theme", "quiet", "limit", "instructions", "learning"):
                     if k not in d:
                         continue
                     v = d[k]
-                    valid = {"name": lambda: text(v, 16), "handle": lambda: bool(re.fullmatch(r"@[\w-]{1,24}", v)),
+                    valid = {"learning":lambda: type(v) is bool, "name": lambda: text(v, 16), "handle": lambda: bool(re.fullmatch(r"@[\w-]{1,24}", v)),
                              "theme": lambda: v in ("ink", "amber", "moss", "cobalt", "clay"),
                              "quiet": lambda: type(v) is bool, "limit": lambda: type(v) is int and 0 <= v <= 30,
                              "instructions": lambda: isinstance(v, str) and len(v) <= 2000}
@@ -604,22 +817,13 @@ class Engine:
                     self.set(k, v)
             elif action == "agent":
                 a = d.get("agent")
-                if a not in adapters.NAMES or type(d.get("enabled")) is not bool:
+                if a not in self.members or type(d.get("enabled")) is not bool:
                     raise ValueError("成员设置无效。")
                 disabled = set(self.get("disabled"))
                 (disabled.discard if d["enabled"] else disabled.add)(a)
                 self.set("disabled", sorted(disabled))
             elif action == "follow":
-                f = self.one("SELECT * FROM follows WHERE id=?", d.get("id"))
-                op = d.get("op")
-                if not f or f["kind"] in ("dream", "sweep") or f["status"] not in ("paused", "active") or op not in ("pause", "resume", "cancel"):
-                    raise ValueError("不能变更这项日程。")
-                due = f["due"]
-                if op == "resume" and due <= self.now:
-                    if not f["cadence"]:
-                        raise ValueError("已过截止时间，请新建跟进。")
-                    due = self.next_daily(due)
-                self.q("UPDATE follows SET status=?,due=? WHERE id=?", {"pause": "paused", "resume": "active", "cancel": "cancelled"}[op], due, f["id"])
+                self.change_schedule(d)
             elif action in ("feedback", "process"):
                 e = self.one("SELECT * FROM inbox WHERE id=?", d.get("id"))
                 if not e or e["kind"] not in EXTERNAL:
@@ -663,6 +867,18 @@ class Engine:
             if t["agent"]=="action":
                 t["review_text"]=actions.display(json.loads(t["prompt"]))
         inbox = self.rows("SELECT * FROM inbox ORDER BY id")
+        events = {e["id"]:e for e in inbox}
+        by_id = {t["id"]:t for t in tickets}
+        # Keep history out of polling responses. Fetch each snapshot on demand.
+        for r in self.rows("SELECT event,ticket,approved_by,target FROM reviews"):
+            e = events[r["event"]]
+            e["review"] = r["event"]
+            if r["approved_by"]:
+                events[r["approved_by"]]["review"] = r["event"]
+            elif e["outcome"]=="需要你" and r["target"]:
+                t = by_id[r["ticket"]]
+                t["destination"] = r["target"]
+                t["review_text"] = "提交目标："+r["target"]+"\n\n"+t["prompt"]
         outbox = self.rows("SELECT * FROM outbox ORDER BY id")
         follows = self.rows("SELECT * FROM follows ORDER BY id")
         present_legacy_reports(tickets, inbox, outbox)
@@ -670,8 +886,12 @@ class Engine:
                 "conversation":conversation(tickets, inbox, outbox, follows)}
 
     def recent_dialogue(self, before):
+        if getattr(self.scope, "topic", None):
+            return self.topic_context()
         recent = self.rows("""SELECT id,body FROM inbox WHERE kind='user.message' AND id<? AND created>=?
+                            AND NOT EXISTS (SELECT 1 FROM tickets t WHERE t.id=inbox.ticket AND t.agent='freefall')
                             ORDER BY id DESC LIMIT 3""", before, self.now-1800)
+        recent = [r for r in recent if self.in_topic(r["id"])]
         if not recent:
             return ""
         # The same ticket can have several answers. Use the published turn, not its mutable result.
@@ -688,11 +908,11 @@ class Engine:
 
     def state(self):
         with self.tx():
-            return {**self.conversation_state(),
+            return {**self.conversation_state(), "personal":self.personal_state(),
                     **{k: self.rows(f"SELECT * FROM {k} ORDER BY id") for k in ("memory", "policies", "ideas")},
                     "evals": self.rows("SELECT * FROM evals ORDER BY event"), "chunks": self.rows("SELECT * FROM chunks ORDER BY last_event"),
                     "refs": self.rows("SELECT * FROM outbox_refs"),
                     "attachments": self.rows("SELECT event,name FROM attachments"),
                     "settings": {k: self.get(k) for k in DEFAULTS}, "used": self.used(self.midnight()),
-                    "agents": {k: {"name": v, "ready": adapters.available(k, self.dsh), "setup": adapters.SETUP[k],
-                                   **(self.dsh.status() if k == "dsh" else {})} for k, v in adapters.NAMES.items()}}
+                    "agents": {k: {"name": v, "ready": self.available(k), "setup": self.setup[k],
+                                   **(self.dsh.status() if k == "dsh" else {})} for k, v in self.members.items()}}

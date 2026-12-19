@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Relay v1.1.0 · 用户怎样找回一件事</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f6f5f1;color:#141413;font:16px/1.65 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:1030px;margin:auto;padding:30px 36px 42px}
+header,footer,.row,.ways,.links{display:flex;align-items:center;gap:16px}
+header,footer{justify-content:space-between;color:#52514e;font-size:14px}
+a{color:#1d604c;text-underline-offset:4px;display:inline-flex;align-items:center;min-height:44px}
+a:focus-visible{outline:3px solid #1d604c;outline-offset:3px}
+header a{color:white;background:#141413;text-decoration:none;border-radius:12px;padding:9px 18px}
+h1{font-size:clamp(26px,3vw,36px);line-height:1.4;margin:32px 0 10px}
+p,h2{margin:0}
+.sub,small{color:#52514e}
+small{font-size:14px}
+.map{padding:24px 0}
+.flow{background:#fff;border-radius:22px;padding:24px 34px}
+.flow>p{text-align:center;font-size:18px;font-weight:560}
+.branch{display:block;width:100%;height:48px;color:#999f97}
+.ways{align-items:stretch;gap:36px}
+.ways section{flex:1;padding:16px 22px 14px;border-radius:15px;background:#e9f2ed;min-width:0}
+.ways section+section{background:#eaf0fa}
+.ways section+section a{color:#2a4e85}
+h2{font-size:22px;line-height:1.45;margin:5px 0}
+h2 a{min-height:34px}
+.example{margin:14px 0 2px;border-top:1px solid #1414131f;padding:12px 0 0;font-size:15px}
+.result{margin-top:20px!important;font-size:16px!important;font-weight:480!important}
+.row{display:grid;grid-template-columns:1.5fr 1fr 2fr;gap:18px;border-bottom:1px solid #dddcd6;padding:8px 4px}
+.row b{font-weight:590}
+.row span{font-size:15px;color:#52514e}
+footer{flex-wrap:wrap}
+@media(max-width:690px){main{padding:15px 17px}.flow{padding:20px 16px}.ways{display:grid;gap:12px;margin:20px 0}.branch{display:none}.row{grid-template-columns:1fr auto;gap:4px 10px}.row span{grid-column:1/-1}.flow>p{text-align:left;font-size:16px}.row{padding:12px 0}header a{padding:7px 12px}.result{font-size:15px!important}}
+</style>
+</head>
+<body><main>
+<header><span>Relay　交互提案 v1.1.0</span><a href="../prototype/personal-interaction-v1-1-0.html">试用离线原型</a></header>
+<h1>再回来时，你会从哪里找？</h1>
+<p class="sub">在 Mori 交代一次。回来查进度，按目标找。想改安排，按时间找。</p>
+<div class="map">
+<div class="flow">
+<p>“帮我核对周五的上线清单，13:30 提醒我看结论。”</p>
+<svg viewBox="0 0 880 48" class="branch" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" preserveAspectRatio="none">
+<path d="M440 5V16Q440 24 430 24H220Q210 24 210 34V43M440 16Q440 24 450 24H660Q670 24 670 34V43M205 38L210 43 215 38M665 38L670 43 675 38" stroke="currentColor" stroke-width="1.5" fill="none"/>
+</svg>
+<div class="ways">
+<section><small>评审准备得怎么样了？</small><h2><a href="../prototype/personal-interaction-v1-1-0.html#tasks">任务</a></h2><p>周五上线评审。两份清单结果不一致。</p><p class="example">选择复测版 → 看上线结论 → 接着问</p></section>
+<section><small>下午几点提醒？能提前吗？</small><h2><a href="../prototype/personal-interaction-v1-1-0.html#calendar">日程</a></h2><p>周五 13:30，看评审结论。</p><p class="example">点周历 → 改到 13:15 → 查看关联任务</p></section>
+</div>
+<p class="result">同一件事。更改时间后任务自动同步，交付结果后提醒仍然保留。</p>
+</div>
+<div class="row"><b>现在有事要我决定吗？</b><a href="../prototype/personal-interaction-v1-1-0.html#home">首页 · 需要你</a><span>直接选清单，任务页同步更新。</span></div>
+<div class="row"><b>每个工作日的简报想停一下。</b><a href="../prototype/personal-interaction-v1-1-0.html#routines">日程 · 例行与关注</a><span>跳过下一次或暂停整条规则，保留历史。</span></div>
+<div class="row"><b>只记得上次聊过“渠道”。</b><a href="../prototype/personal-interaction-v1-1-0.html#search">全局搜索</a><span>输入“渠道”直接找回周报，再追问。</span></div>
+</div>
+<footer><span>示例数据，待评审</span><div class="links"><a href="../docs/09-personal-interaction-v1-1-0.md">交互要求</a><a href="../docs/00-version-history.md">版本记录</a></div></footer>
+</main></body></html>

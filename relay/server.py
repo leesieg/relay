@@ -11,11 +11,13 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import actions, adapters
+from . import actions, timeline, workspace_proof
 from .engine import Engine
 
 WEB = Path(__file__).with_name("web")
-ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
+ASSETS = {"/workspace.js": ("workspace.js","text/javascript"), "/personal.js": ("personal.js","text/javascript"), "/personal.css": ("personal.css","text/css"),
+          "/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
+          "/calculator.js": ("calculator.js", "text/javascript"),
           "/conversation.js": ("conversation.js", "text/javascript"),
           "/calendar.js": ("calendar.js", "text/javascript"), "/visual.js": ("visual.js", "text/javascript"),
           "/base.css": ("base.css", "text/css"), "/app.css": ("app.css", "text/css")}
@@ -59,15 +61,36 @@ class Handler(BaseHTTPRequestHandler):
         if self.path in ASSETS:
             name, mime = ASSETS[self.path]
             return self.respond(200, (WEB / name).read_bytes(), mime)
+        review_path = re.fullmatch(r"/api/reviews/([1-9][0-9]{0,17})",self.path)
+        if review_path:
+            if not hmac.compare_digest(self.headers.get("X-Relay-Session","").encode(),self.server.session.encode()):
+                return self.respond(403, {"error":"页面已过期，请刷新页面。"})
+            review = self.server.engine.review(int(review_path[1]))
+            if not review:
+                return self.respond(404, {"error":"没有这次审批的原文记录。"})
+            if review["agent"] == "action":
+                review["prompt"] = actions.display(json.loads(review["prompt"]))
+            return self.respond(200,review)
         if self.path == "/api/state":
             engine = self.server.engine
             with engine.lock:
-                tag = f'"{self.server.session[:8]}-{engine.midnight()}-{engine.db.total_changes}-{engine.dsh.revision}"'
+                tag = f'"{self.server.session[:8]}-{engine.midnight()}-{engine.now//60}-{engine.db.total_changes}-{engine.dsh.revision}"'
+                if getattr(engine,"gateway",None):
+                    page = getattr(engine.client,"page",None)
+                    scope = engine.gateway.current(page)
+                    tag = tag[:-1]+"-"+(scope.version if scope else "local")+'"'
+                feed = self.headers.get("X-Relay-View") == "timeline"
+                if feed:
+                    tag = tag[:-1]+'-timeline"'
                 cached = self.headers.get("If-None-Match")==tag
                 state = None if cached else engine.state()
             if cached:
                 return self.respond(304, b"", etag=tag)
+            if feed:
+                timeline.for_browser(state)
             state["session"] = self.server.session
+            if self.headers.get("X-Relay-Bridge") == "telegram":
+                state["workspace_proof"] = workspace_proof(self.server.source_token, self.server.session)
             return self.respond(200, state, etag=tag)
         if self.path == "/favicon.ico":
             return self.respond(204, b"")
@@ -106,10 +129,14 @@ class Handler(BaseHTTPRequestHandler):
                             engine.dsh.forget()
                         else:
                             raise ValueError("未知的凭据操作。")
+            elif self.path == "/api/apps":
+                return self.respond(200,engine.app_request(d))
             elif self.path == "/api/displayed":
                 engine.displayed(d.get("ids"))
             elif self.path.startswith("/api/"):
-                engine.command(self.path[5:], d)
+                result = engine.command(self.path[5:], d)
+                if self.path == "/api/chat" and result:
+                    return self.respond(200, {"ok":True, **result})
             else:
                 return self.respond(404, {"error": "入口不存在。"})
             self.respond(200, {"ok": True})
@@ -122,6 +149,15 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(500, {"error": "内核未能保存操作，请检查终端日志。"})
 
 
+def app_worker(engine, stop):
+    while not stop.is_set():
+        try:
+            engine.sync_apps()
+        except Exception:
+            logging.error("Application refresh failed. No data logged.")
+        stop.wait(30)
+
+
 def worker(engine, stop, tick=False):
     while not stop.is_set():
         try:
@@ -131,7 +167,7 @@ def worker(engine, stop, tick=False):
                 job = engine.claim()
                 if job:
                     try:
-                        result = actions.perform(job["prompt"]) if job["agent"]=="action" else adapters.generate(job["agent"], job["prompt"], engine.dsh)
+                        result = engine.execute(job)
                         ok = True
                     except (ValueError, OSError) as exc:
                         result, ok = str(exc), False
@@ -139,7 +175,7 @@ def worker(engine, stop, tick=False):
                         logging.exception("Unexpected executor error on ticket %s",job["id"])
                         result, ok = "执行者意外中断，无法确认结果。请先检查原服务；没有自动重放。", False
                     with engine.tx():
-                        engine.finish(job["id"], result, ok)
+                        engine.finish(job["id"], result, ok, attempt=job["attempt"])
                     continue
         except Exception:
             logging.exception("Scheduler or worker failed")
@@ -175,6 +211,7 @@ def serve(home, port, open_browser=False):
             server.session = secrets.token_urlsafe(32)
             (home/"port").write_text(str(server.server_port))
             stop = threading.Event()
+            threading.Thread(target=app_worker, args=(server.engine,stop), daemon=True).start()
             for is_timer in (True, False, False):
                 threading.Thread(target=worker, args=(server.engine, stop, is_timer), daemon=True).start()
             print(f"Relay · http://127.0.0.1:{server.server_port}  |  {home}  |  Ctrl+C 停止", flush=True)

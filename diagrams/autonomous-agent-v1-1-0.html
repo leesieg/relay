@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Relay 自主电脑 Agent · v1.1.0</title>
+<style>
+body{margin:0;background:#edf2f7;color:#18324a;font:16px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
+main{max-width:1440px;margin:auto;padding:20px}nav{display:flex;gap:20px;align-items:center;flex-wrap:wrap;padding:0 0 16px}strong{margin-right:auto}a{color:#1751a5}
+figure{background:#fff;margin:0;overflow:auto;border-radius:14px;border:1px solid #c8d7e5}
+svg{display:block;width:100%;min-width:1040px;height:auto}footer{padding:12px 0;color:#425772}
+@media print{@page{size:landscape;margin:6mm}main{padding:0}nav,footer{display:none}svg{width:100%;min-width:0;max-height:95vh}figure{border:none}}
+</style></head><body><main>
+<nav><strong>Relay　／　自主电脑 Agent　·　v1.1.0</strong><a href="../docs/08-autonomous-agent-v1-1-0.md">设计方案</a><a href="../docs/00-version-history.md">版本记录</a></nav>
+<figure><svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1040" viewBox="0 0 1440 1040" role="img" aria-labelledby="title desc">
+  <title id="title">Relay 自主电脑 Agent · 目标架构</title>
+  <desc id="desc">用户与事件源接入统一收件箱和发件箱。Mori 通过网关调用 DeepSeek、OpenAI 或本机 Qwen，文字与屏幕上传权限分开。调用经过独立授权，再交给本机能力、隔离工作区、Freefall 或外部 Agent。执行结果回到 Inbox 继续判断。用户可直接接管设备。</desc>
+  <defs>
+    <marker id="end" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M2 1L10 6 2 11" fill="none" stroke="#42607d" stroke-width="2"/></marker>
+    <marker id="back" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M2 1L10 6 2 11" fill="none" stroke="#087960" stroke-width="2"/></marker>
+    <marker id="stop" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M2 1L10 6 2 11" fill="none" stroke="#b35117" stroke-width="2"/></marker>
+    <style>
+      svg{color-scheme:light}
+      text{fill:#18324a;font:20px -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+      .title{font-size:38px;font-weight:700;letter-spacing:1px}
+      .head{font-size:24px;font-weight:650}
+      .main{font-size:31px;font-weight:700;fill:#174894}
+      .note{fill:#47617a;font-size:18px}
+      .tag{font-size:17px;font-weight:550;letter-spacing:.4px}
+      .blue{fill:#154996}.teal{fill:#006e59}.amber{fill:#a4450d}
+      .panel{fill:#f5f8fc;stroke:#bbcadb;stroke-width:1.5}
+      .core{fill:#ebf3ff;stroke:#3673bf;stroke-width:2.5}
+      .exec{fill:#effaf6;stroke:#66b09b;stroke-width:1.6}
+      .permit{fill:#fff6e8;stroke:#d88d39;stroke-width:1.8}
+      .edge,.both,.return,.cancel{stroke:#42607d;stroke-width:2.2;fill:none;stroke-linecap:round;stroke-linejoin:round;marker-end:url(#end)}
+      .both{marker-start:url(#end)}
+      .return{stroke:#087960;marker-end:url(#back)}
+      .cancel{stroke:#b35117;stroke-dasharray:7 6;marker-end:url(#stop)}
+      .rule{fill:none;stroke:#c5d2e3;stroke-width:1.5}
+    </style>
+  </defs>
+  <rect width="1440" height="1040" fill="#ffffff"/>
+  <text x="61" y="61" class="title">Relay · 自主电脑 Agent</text>
+  <text x="61" y="97" class="note">一个对话入口。模型决定下一步，Relay 守住授权，Freefall 在本机执行。</text>
+  <text x="1379" y="58" text-anchor="end" class="tag blue">目标架构   /   v1.1.0   /   2026.12.19</text>
+  <text x="1379" y="92" text-anchor="end" class="note">P0.1　/　虚线框内为后续能力</text>
+
+  <g text-anchor="middle">
+    <rect class="panel" x="60" y="136" width="345" height="101" rx="15"/>
+    <text x="232" y="177" class="head">用户 · 一个对话入口</text>
+    <text x="232" y="211">交代目标　追加　审批　接管</text>
+    <rect class="panel" x="470" y="136" width="500" height="101" rx="15"/>
+    <text x="720" y="177" class="head">事件收件箱 Inbox　/　发件箱 Outbox</text>
+    <text x="720" y="211">接收与去重  ·  恢复事项  ·  投递结果</text>
+    <rect class="panel" x="1035" y="136" width="345" height="101" rx="15"/>
+    <text x="1207" y="177" class="head">事件源与调度</text>
+    <text x="1207" y="211">定时器　已授权订阅　执行回执</text>
+    <path class="both" d="M415 186H460"/>
+    <path class="edge" d="M1025 186H980"/>
+    <path class="both" d="M720 247V302"/>
+    <text x="738" y="281" text-anchor="start" class="note">唤醒  /  回答</text>
+
+    <rect class="panel" x="60" y="310" width="345" height="236" rx="18"/>
+    <text x="232" y="354" class="head">持久状态 · SQLite</text>
+    <path class="rule" d="M84 374H381"/>
+    <text x="232" y="409">事项、目标版本与等待条件</text>
+    <text x="232" y="445">记忆、引用与文件版本</text>
+    <text x="232" y="481">授权依据、尝试和操作回执</text>
+    <text x="232" y="519" class="note">重启可恢复  ·  短期权限重验</text>
+    <rect class="core" x="470" y="310" width="500" height="236" rx="18"/>
+    <text x="720" y="357" class="main">Mori · 目标与决策</text>
+    <text x="720" y="394" class="blue">前台协调对话　/　后台按事项执行</text>
+    <rect x="500" y="415" width="440" height="57" rx="11" fill="#d6e7ff"/>
+    <text x="720" y="451" class="head blue">理解目标　选择工具　核对结果</text>
+    <text x="720" y="515">继续执行  ·  换方法  ·  等待  ·  交付</text>
+    <rect class="panel" x="1035" y="310" width="345" height="236" rx="18"/>
+    <text x="1207" y="354" class="head">模型网关 · Model Gateway</text>
+    <path class="rule" d="M1059 374H1356"/>
+    <text x="1207" y="409">云端 · DeepSeek / OpenAI</text>
+    <text x="1207" y="445">本机 · Qwen3-VL-2B</text>
+    <text x="1207" y="481">决策、视觉与规划按授权分配</text>
+    <text x="1207" y="519" class="note">最小数据　·　用量和费用</text>
+    <path class="both" d="M415 429H460"/>
+    <path class="both" d="M980 429H1025"/>
+    <path d="M1198 558V576H905V604" class="both"/>
+    <text x="1050" y="566" class="tag blue">受控视觉请求与返回</text>
+    <path class="edge" d="M720 555V606"/>
+    <text x="737" y="586" text-anchor="start" class="note">提议调用</text>
+
+    <rect class="permit" x="60" y="615" width="1320" height="100" rx="15"/>
+    <text x="720" y="655" class="head amber">Relay 执行控制　/　工具目录 · 权限裁决 · 资源占用 · 结果核验</text>
+    <text x="720" y="690">云端文字、桌面数据上传和本机操作分别授权　　　执行前核验窗口和文档　　　用户接管优先</text>
+    <path class="cancel" d="M59 185H24V664H50"/>
+    <text class="tag amber" transform="translate(31 432) rotate(-90)" stroke="#fff" stroke-width="10" paint-order="stroke">停止或撤权</text>
+
+    <path class="edge" d="M213 724V766"/>
+    <path class="edge" d="M551 724V766"/>
+    <path class="edge" d="M889 724V766"/>
+    <path class="edge" d="M1227 724V766"/>
+    <rect class="exec" x="60" y="775" width="306" height="164" rx="15"/>
+    <text x="213" y="815" class="head teal">本地与应用接口</text>
+    <text x="213" y="850">计算　记忆　日程</text>
+    <text x="213" y="883">文件与已授权连接器</text>
+    <text x="213" y="917" class="note">核对返回值和资源版本</text>
+    <rect class="exec" stroke-dasharray="8 5" x="398" y="775" width="306" height="164" rx="15"/>
+    <text x="551" y="815" class="head teal">隔离工作区</text>
+    <text x="551" y="850">专用浏览器　临时文件</text>
+    <text x="551" y="883">整理材料与生成草稿</text>
+    <text x="551" y="917" class="note">不占用用户当前桌面</text>
+    <rect class="exec" x="736" y="775" width="306" height="164" rx="15"/>
+    <text x="889" y="815" class="head teal">本机桌面 · Freefall</text>
+    <text x="889" y="850">MCP 读屏与 Guide</text>
+    <text x="889" y="883">Brain 规划 · 原生控件</text>
+    <text x="889" y="917" class="note">按需通过网关调用视觉模型</text>
+    <rect class="exec" x="1074" y="775" width="306" height="164" rx="15"/>
+    <text x="1227" y="815" class="head teal">外部 Agent</text>
+    <text x="1227" y="850">DSH　Devin　Claude Code</text>
+    <text x="1227" y="883">受限委托　可扩展 Codex</text>
+    <text x="1227" y="917" class="note">按实际接入能力交付</text>
+    <path d="M213 949V977M551 949V977M889 949V977M1227 949V977" stroke="#087960" stroke-width="2.2" fill="none"/>
+    <path class="return" d="M213 977H1409V186H1390"/>
+    <text x="720" y="1013" class="teal">执行结果、证据和阻塞原因回到收件箱，由 Mori 决定下一步</text>
+  </g>
+</svg>
+</figure>
+<footer>P0.1 仅操作本机计算器与 Relay 测试文档。允许云端文字时，桌面仍由本机模型规划。另行允许上传后，云端可以参与桌面视觉规划。外部 Agent 只在相应工作区明确委托。</footer>
+</main></body></html>

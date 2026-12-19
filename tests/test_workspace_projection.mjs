@@ -1,0 +1,48 @@
+// Offline contract tests for pure projections. No browser, DOM or personal workspace.
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+const src=name=>readFileSync(new URL('../relay/web/'+name+'.js',import.meta.url),'utf8');
+const web=['visual','calendar','conversation','personal','workspace'].map(src).join('\n');
+const now=Math.floor(Date.now()/1000);
+const event={title:'周末列车 <img>',ref:'picked',version:'v1',start:now+7200,end:now+8000};
+const f={id:2,kind:'reminder',title:'出发',due:now+6000,status:'active',cadence:''};
+const change={ref:event.ref,follow:2,baseline:event.start+2400,start:event.start,target:event.start-3600,
+  title:event.title,minutes:60,due:f.due,notice:4,pending:true,revision:'rev',signature:'proof'};
+const D={inbox:[{id:1,body:'整理预算',ticket:1},{id:3,body:'更新',source:'mori.calendar',follow:2}],
+ tickets:[{id:1,title:'预算',agent:'freefall',stage:'done',result:'unpublished',prompt:'unpublished'}],
+ outbox:[{id:2,event:1,ticket:1,published:now,body:'实际交付',purpose:'result'},
+         {id:4,event:3,published:now,body:'日程有变化',purpose:'alert'}],
+ conversation:[{event:1,time:now,replies:[{event:1,delivery:2,status:'answer',ticket:1,history:[]}]},
+               {event:3,notice:4,time:now}],attachments:[],memory:[],follows:[f],settings:{name:'Mori',disabled:[]},
+ agents:{freefall:{name:'窗口助手'}},personal:{agenda:[event],calendarLinks:[change],suggestions:[],turns:[{event:1,work:1,deliverable:true}],
+ appointments:[],subscriptions:[],pending:[],connections:[],reminderRules:[]},
+ operations:{model:{model:'deepseek-flash',version:'cloud'},tasks:{},readbacks:{2:[{name:'旅行.rtf',content:'<script>42',tool:'edit_document',frames:3,turns:2,saved:true}]}}};
+const ctx={D,stamp:t=>String(t),innerWidth:390,avatar:()=>'',need:()=>false,byId:(table,id)=>D[table].find(x=>x.id===id),
+ page:(t,s,body)=>body,field:(label,html)=>html,working:()=>[],attachment:null,draft:'保留输入',replyTo:null,quoteTo:null,modelLocal:false};
+const {a,b,feed}=runInNewContext(web+'\n;({a:Desk,b:Personal,feed:conversationHTML})',ctx);
+assert.match(feed(),/data-delivery="2"/);
+assert.match(feed(),/data-calendar-op="adjust"/);
+assert(!feed().includes('<img>'));
+assert(!b.tasks().includes('unpublished'));
+assert(b.tasks().includes('旅行.rtf'));
+assert.equal(b.matches('旅行.rtf')[0].anchor,'turn-1');
+assert.equal(b.matches('周末列车')[0].agenda,event.version);
+assert(b.top().includes('进展'));
+assert(a.scope().includes('DeepSeek'));
+assert(a.sheets('delivery',2)[1].includes('&lt;script&gt;42'));
+assert(a.sheets('precheck',2)[1].includes('@dsh'));
+assert(a.sheets('agenda','v1')[1].includes('查看')||a.sheets('agenda','v1')[1].includes('依据'));
+assert(a.agendaPanel().includes('本机提醒'));
+assert(a.agendaPanel().includes('飞书日历'));
+assert(a.sheets('evidence',2)[1].includes('data-proof="proof"'));
+assert(!b.project().some(x=>x.alertAt&&x.group==='需要你'));
+delete change.pending;
+Object.assign(change,{choice:'keep',oldStart:change.baseline,oldDue:f.due,undo:true});
+assert(feed().includes('data-calendar-op="undo"'));
+assert(!feed().includes('data-calendar-op="adjust"'));
+D.personal.calendarLinks=[];
+assert(a.sheets('agenda','v1')[1].includes('calendarBind'));
+assert(!feed().includes('data-calendar-op'));
+assert(!a.sheets('delivery',15)[1].includes('复核'));
+console.log('Published results, reminder links, search, escaping and calendar decisions OK');

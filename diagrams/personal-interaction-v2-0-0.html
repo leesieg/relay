@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Relay · Mori 使用方式 v2.0.0</title>
+<style>
+:root{color-scheme:light;--ink:#162d41;--muted:#415d70;--line:#9bb1bf;--blue:#175488;--green:#006751;--purple:#654398}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:#f5f7f8;font:15px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:1140px;margin:auto;padding:28px 36px 20px}
+header,footer,.row,.cap{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+a{color:var(--blue);text-underline-offset:4px}
+nav{display:flex;gap:18px;font-size:14px}
+.mark{display:flex;gap:10px;align-items:center;font-weight:680;letter-spacing:.03em;font-size:14px}
+.mark svg{height:26px;width:26px}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(25px,3.2vw,37px);line-height:1.24;letter-spacing:-.025em;margin:22px 0 6px}
+.intro{color:var(--muted);font-size:16px;margin-bottom:20px}
+h2{font-size:18px;line-height:1.4}
+h3{font-size:17px;line-height:1.4}
+small,.hint{font-size:13px;color:var(--muted)}
+
+body{background:#f7f7f3;color:#162d41}main{max-width:1220px}footer{border-top:1px solid #cdd6d5;margin-top:16px;padding:12px 0;font-size:13px;color:#435d6b}.box{border:1px solid #cbd6df;background:white;border-radius:15px;padding:16px 20px}.box p{margin:6px 0 0;color:#40576b}.box h2{font-size:18px;color:#175488}.box b{font-weight:630}.box small{line-height:1.55}.teal{background:#e8f6f0;border-color:#80b6a3}.teal h2,.teal b{color:#055849}.eyebrow{font-size:12px;font-weight:600;color:#506678;letter-spacing:.04em}section{min-width:0}body,main{overflow-wrap:anywhere}.rule{margin:0 6px;color:#8d9b9d}
+
+.layout{display:grid;grid-template-columns:1.3fr 1fr;gap:24px;align-items:start}
+.chat{background:#fdfdfa;padding:20px 24px}
+.chat .cap{border-bottom:1px solid #d6ddd7;padding-bottom:12px}
+.line{display:grid;grid-template-columns:50px 1fr;gap:10px;align-items:start;margin-top:15px}
+time{font:13px/2.1 ui-monospace,monospace;color:#5c6b72}
+.chat .line p{margin:0;color:#193435;font-size:15px}
+.chat .line b{font-size:13px;color:#126551;margin-right:10px}
+.line .you{background:#eeefeb;padding:8px 14px;border-radius:15px 15px 4px 15px;justify-self:end}
+.rem{color:#754313;background:#fff3dd;padding:11px 14px;border-radius:10px}
+.chat .rem b{color:#8e4d08}.input{margin-top:20px;border-radius:16px;border:1px solid #bcc5c6;padding:14px 16px;color:#536267;display:flex;justify-content:space-between;background:white}
+.input b{color:#055849}.stack{display:grid;gap:12px}
+.stack .box h2{font-size:17px}.stack .box p{font-size:15px}
+.tap{display:flex;gap:16px;padding:10px 0;border-bottom:1px solid #dfe4df}.tap:last-child{border:0;padding-bottom:0}.tap b{color:var(--blue);min-width:40px}
+@media(max-width:780px){.layout{grid-template-columns:1fr;gap:14px}.line{grid-template-columns:42px 1fr;gap:6px}}
+@media print{.line{margin-top:10px}.chat .line p,.stack .box p{font-size:13px}.tap{padding:6px 0}.stack{gap:8px}}
+
+@media(max-width:720px){main{padding:18px 15px}.box{padding:14px}.intro{font-size:15px}nav{gap:14px}footer{gap:6px;display:grid}}
+@page{size:A4 landscape;margin:7mm}
+@media print{body{background:white;print-color-adjust:exact;-webkit-print-color-adjust:exact}main{padding:0;font-size:13px}header,footer,.intro{font-size:12px}h1{font-size:24px;margin:12px 0 4px}.intro{margin-bottom:10px}.box{padding:10px 12px}.box h2{font-size:16px}.box h3{font-size:14px}footer{margin-top:10px;padding:5px 0}}
+</style>
+</head>
+<body>
+<main>
+<header>
+ <div class="mark"><svg viewBox="0 0 28 28" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect width="28" height="28" rx="8" fill="#185c85"/><path d="M7 8H16A4 4 0 0 1 16 16H8M13 16L19 22" fill="none" stroke="white" stroke-width="2.6" stroke-linecap="round"/><circle cx="8" cy="16" r="2.3" fill="#8bedcc"/></svg>RELAY　/　Mori 使用方式　·　v2.0.0</div>
+ <nav><a href="../docs/09-personal-interaction-v2-0-0.md">查看方案</a><a href="../docs/00-version-history.md">版本记录</a></nav>
+</header>
+<h1>随时换话题，继续和 Mori 说</h1>
+<p class="intro">你只需要关心消息、结果和下一步。Mori 在后台记住每个委托和它的期限。</p>
+<div class="layout">
+<section class="box chat" aria-label="合成消息示意">
+ <div class="cap"><h2>Mori</h2><small>今天　·　示例消息</small></div>
+ <div class="line"><time>08:12</time><p class="you">周六早上八点去青岛，帮我列一个出行清单。</p></div>
+ <div class="line"><time>08:13</time><p class="you">对了，薄荷的叶子黄了怎么办？</p></div>
+ <div class="line"><time>08:13</time><p><b>Mori</b>先摸一摸盆土。如果土还很湿，先暂停浇水，检查盆底排水。</p></div>
+ <div class="line"><time>08:14</time><p><b>回应 · 青岛出行清单</b>带上证件、充电器和换洗衣物。出发前确认班次和车站。</p></div>
+ <div class="line"><time>14:20</time><p class="you">周六几点走？</p></div>
+ <div class="line"><time>14:20</time><p><b>Mori</b>你说的是早上八点去青岛。</p></div>
+ <div class="line"><time>15:00</time><div class="rem"><b>日程提醒</b>你之前让我提醒你给家里回电话。</div></div>
+ <div class="input"><span>和 Mori 说点什么…</span><b>↑</b></div>
+</section>
+<div class="stack">
+ <section class="box teal"><h2>消息始终在一起</h2><p>普通问答、后台交付、主动提醒按时间出现。要修改旧答复，可以直接引用它。出现两个合理答案时，Mori 会请你确认。</p></section>
+ <section class="box"><h2>查找时，草稿仍留在原处</h2>
+ <div class="tap"><b>任务</b><span>找到进度、待确认操作或结果，定位到相应消息。</span></div>
+ <div class="tap"><b>日程</b><span>查看时间，调整或停止提醒，也能回看当时的原话。</span></div>
+ <div class="tap"><b>搜索</b><span>输入“薄荷”，直接找到提问、答复或资料。</span></div>
+ <div class="tap"><b>我的</b><span>管理应用、偏好、通知、模型和外部成员。</span></div>
+ </section>
+ <section class="box"><h2>仅本条不关联历史</h2><p>从输入框更多操作中选择。仅用本机文字，记录保留，下一条恢复常规处理。</p></section>
+</div></div>
+<footer><span>2026-12-19　·　交互说明，待人工验收</span><span>示例使用虚构数据，不会创建真实提醒。</span></footer>
+</main>
+</body>
+</html>

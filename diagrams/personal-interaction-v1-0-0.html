@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Mori 的一天 · Relay 整体交互提案 v1.0.0</title>
+<style>
+:root{color-scheme:light;--paper:#f6f5f1;--ink:#141413;--sub:#52514e;--edge:#deded6;--jade:#1d604c;--amber:#955110}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;min-height:100svh;display:flex;flex-direction:column;color:var(--ink);background:var(--paper);font:16px/1.76 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+a{display:inline-flex;min-height:44px;align-items:center;gap:8px;text-decoration:none;color:inherit;cursor:pointer}
+a:focus-visible,summary:focus-visible{outline:3px solid var(--jade);outline-offset:4px;border-radius:7px}
+a:hover,summary:hover{color:var(--jade);text-decoration:underline;text-underline-offset:4px}
+header,nav,footer,.row,.tools,.ask,.offer,.brand,.from,.links{display:flex;align-items:center;gap:20px}
+header{padding:18px clamp(20px,4vw,64px);justify-content:space-between}
+.brand{font-size:23px;letter-spacing:-.8px;font-weight:720;gap:9px}
+.brand:hover{text-decoration:none;color:inherit}
+.brand svg{width:39px;height:43px}
+nav{font-weight:530;font-size:15px;gap:26px}
+nav a{justify-content:center;min-width:44px}
+main{width:min(100% - 44px,680px);flex:1;margin:0 auto;display:flex;flex-direction:column}
+section{display:none;scroll-margin-top:120px;padding:clamp(16px,5vh,60px) 0 28px}
+section:focus{outline:none}section:target,main:not(:has(section:target)) #home{display:block}
+#home,#quiet{margin:auto 0;padding:4vh 0 15vh}
+h1,h2,h3,p{margin:0}
+h1{font:500 clamp(28px,4vw,39px)/1.45 "Songti SC","STSong","SimSun",serif;letter-spacing:.015em;text-align:center;margin-bottom:30px}
+h2{font-size:clamp(23px,3vw,29px);line-height:1.45;letter-spacing:-.025em;font-weight:650;margin-bottom:15px}
+h3{font-size:17px;line-height:1.6;font-weight:630;margin:24px 0 5px}
+p+p{margin-top:10px}
+small,.muted,summary,footer{color:var(--sub);font-size:14px}
+.ask{padding:14px;gap:10px;background:white;border-radius:24px;border:1px solid var(--edge);box-shadow:0 10px 35px #1e261a08,0 2px 3px #14141305}
+.ask .sample{flex:1;line-height:1.7;font-size:17px}
+.plus,.send{flex:0 0 45px;height:45px;border-radius:50%;justify-content:center}
+.plus{color:var(--sub)}
+.plus:hover{background:var(--paper)}
+.send,.primary{background:var(--ink);color:#fff}
+.send:hover,.primary:hover{background:var(--jade);color:#fff;text-decoration:none}
+.offer{margin:22px 12px 0;gap:12px;font-size:15px;min-height:54px}
+.offer:after,.row:after{content:"";width:7px;height:7px;flex:none;border-top:1.7px solid currentColor;border-right:1.7px solid currentColor;transform:rotate(45deg);margin:0 6px 0 auto;color:var(--sub)}
+.flag{color:var(--amber);white-space:nowrap;font-size:14px;font-weight:600;display:inline-flex;gap:8px;align-items:center}
+.flag:before{content:"";width:8px;height:8px;background:#bf690e;border-radius:50%}
+.back{color:var(--sub);font-size:14px;margin-bottom:18px}
+.back:before{content:"‹";font-size:22px;line-height:1}
+section>.flag{margin-bottom:18px}
+.tools{flex-wrap:wrap;gap:6px 18px;margin-top:24px}
+.tools a{font-size:15px;font-weight:550;justify-content:center}
+.primary{padding:8px 19px;border-radius:13px}
+.secondary{color:var(--jade)}
+.from{gap:8px;font-size:14px;color:var(--sub);margin-bottom:17px}
+.from:before{content:"";height:10px;width:10px;border-radius:4px;background:var(--jade);transform:rotate(-10deg)}
+.bubble{background:#e6e9e2;max-width:87%;width:fit-content;margin:0 0 36px auto;padding:11px 17px;border-radius:18px 18px 5px 18px;font-size:16px}
+.sheet{margin:24px 0 0;padding:18px 22px;background:white;border-radius:16px}
+.sheet strong{display:block}
+.sheet small,.row small{display:block;line-height:1.6;margin-top:4px}
+.sheet p{margin:12px 0 0;font-size:15px}
+details{margin-top:18px}
+summary{min-height:44px;cursor:pointer;line-height:1.6;padding:10px 0;width:fit-content}
+details[open] summary{font-weight:600}
+details p{font-size:14px;color:var(--sub)}
+details a{font-size:14px;color:var(--jade)}
+.links{gap:4px 22px;flex-wrap:wrap}
+.row{border-bottom:1px solid var(--edge);min-height:74px;padding:15px 0;font-size:16px}
+.row b{font-weight:580}
+.row:hover{text-decoration:none}
+.row:hover b{text-decoration:underline;text-underline-offset:4px}
+.times{margin-top:24px;padding:5px 0 5px 6px;font-size:15px}
+.slot{display:grid;grid-template-columns:70px 1fr;align-items:center;min-height:58px}
+.slot time{font-size:14px;color:var(--sub)}
+.slot span{padding:10px 15px;border-left:2px solid #a6aaa2;background:#edeee8;border-radius:0 8px 8px 0}
+.slot+.slot{margin-top:4px}
+.slot .add{border-color:var(--jade);color:var(--jade);background:#e3efe7}
+.slot .conflict{border-color:var(--amber);color:#753f0c;background:#f7e8ce}
+.copy{border-left:3px solid #c5cbc2;padding-left:17px;margin:20px 0}
+.done{color:var(--jade);margin-bottom:14px;font-weight:620;font-size:15px}
+footer{flex-wrap:wrap;padding:8px clamp(20px,4vw,64px) 12px;font-size:12px;justify-content:space-between;gap:0 14px}
+footer .links{gap:16px}
+footer a{text-decoration:underline;text-underline-offset:3px}
+@media(max-width:580px){
+ header{padding:12px 16px}nav{gap:12px;font-size:14px}
+ .brand{font-size:21px;gap:6px}.brand svg{width:32px}
+ main{width:calc(100% - 36px)}
+ .ask{display:grid;grid-template-columns:1fr 46px;gap:10px;padding:13px;border-radius:19px}
+ .ask .sample{grid-column:1/-1;grid-row:1;padding:6px 6px 2px;font-size:16px}
+ .plus{width:45px}
+ h1{margin-bottom:22px}.offer{align-items:baseline;margin:18px 3px 0;gap:11px;font-size:14px}.offer:after{align-self:center}
+ #home,#quiet{padding:6vh 0 11vh}.sheet{padding:16px}.tools{gap:6px 14px}.tools a{font-size:14px}
+ .slot{grid-template-columns:58px 1fr}.slot span{padding:9px 10px}
+ footer{padding:10px 18px;justify-content:center;text-align:center}
+ .bubble{max-width:93%}section{scroll-margin-top:80px}
+}
+@media print{section{display:block!important;break-inside:avoid;padding:12px 0}header,footer,.back{display:none}}
+</style>
+</head>
+<body>
+<header>
+<a class="brand" href="#home" aria-label="Mori 首页">
+<svg viewBox="0 0 48 52" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+ <circle cx="32" cy="5" r="3.4" fill="#1d604c"/>
+ <g transform="rotate(-8 24 29)">
+  <path fill="#1e1e1c" d="M3 30C3 15 10 10 24 10C39 10 45 16 45 30C45 45 40 49 24 49C10 49 3 43 3 30Z"/>
+  <rect x="16" y="22" width="5" height="13" rx="2.5" fill="#faf8f3"/>
+  <rect x="28" y="22" width="5" height="13" rx="2.5" fill="#faf8f3"/>
+ </g>
+</svg>Mori</a>
+<nav aria-label="个人工作区"><a href="#recent">最近</a><a href="#mine">我的</a></nav>
+</header>
+<main>
+<section tabindex="-1" id="home" aria-label="首页">
+<h1>今天想交给我什么？</h1>
+<div class="ask">
+<a class="plus" href="#more" aria-label="添加资料或指定 Agent"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 4v16M4 12h16"/></svg></a>
+<a class="sample" href="#connect">整理下午评审的材料，告诉我这版能不能上线。</a>
+<a class="send" href="#connect" aria-label="演示发送示例问题"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></a>
+</div>
+<a class="offer" href="#need"><span class="flag">需要你 1</span><span>评审提前了，准备时间和访谈冲突</span></a>
+</section>
+<section tabindex="-1" id="quiet" aria-label="首页">
+<h1>今天想交给我什么？</h1>
+<div class="ask">
+<a class="plus" href="#more" aria-label="添加资料或指定 Agent"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 4v16M4 12h16"/></svg></a>
+<a class="sample" href="#connect">整理下午评审的材料，告诉我这版能不能上线。</a>
+<a class="send" href="#connect" aria-label="演示发送示例问题"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></a>
+</div>
+</section>
+<section tabindex="-1" id="connect"><a href="#home" class="back">首页</a><div class="bubble">整理下午评审的材料，告诉我这版能不能上线。</div><div class="from">Mori</div><h2>还差一份《上线清单》</h2><p>评审邀请的标题里提到这份飞书文档。我需要看里面最新的测试结果，才能判断哪些问题会影响上线。</p><div class="sheet"><strong>飞书文档　《上线清单》</strong><small>工作账号，仅本次在本机读取这一份文档。不会修改、持续同步或转发。</small></div><div class="tools"><a href="#brief" class="primary">仅本次读取</a><a href="#partial">先用已有资料</a></div><details><summary>为什么需要这份资料？</summary><p>会议邀请只写了评审议题，无法从中确认测试是否通过。你也可以自行摘录相关内容。</p><div class="links"><a href="#calendar">查看日历范围</a><a href="#more">换一份资料</a></div></details></section>
+<section tabindex="-1" id="partial"><a href="#home" class="back">首页</a><div class="bubble">整理下午评审的材料，告诉我这版能不能上线。</div><div class="from">Mori</div><h2>还不能确认能否上线。</h2><p>从会议邀请里只能确认今天要决定是否上线。退款重试和支付回调的测试结果都还没有依据。</p><div class="sheet"><strong>会上先问这两个问题</strong><small>退款重试是否还会产生两笔退款？支付回调超时后，订单状态是否正确？</small></div><div class="tools"><a href="#connect" class="primary">补充上线清单</a><a href="#home">就到这里</a></div><details><summary>已使用的资料</summary><p>工作日历中的评审邀请。未读取飞书文档。</p></details></section>
+<section tabindex="-1" id="brief"><a href="#home" class="back">首页</a><div class="bubble">整理下午评审的材料，告诉我这版能不能上线。</div><div class="from">Mori</div><h2>建议暂缓上线。</h2><p>支付回调已经通过。退款重试还有两项测试未通过，同一笔订单可能发起两次退款。</p><div class="copy">评审时先确认重复退款的修复进度。两项回归都通过后，再决定上线时间。</div><div class="tools"><a href="#delegate" class="primary">让 Codex 复核代码</a><a href="#short">缩成一句话</a></div><details><summary>依据和分工</summary><p>本机文档助手核对了今天 10:20 更新的《上线清单》第 7、8 行。Mori 按你保存的“评审材料先写结论”整理。尚未检查代码。</p><div class="links"><a href="#memory">查看记忆</a><a href="#apps">查看资料范围</a></div></details></section>
+<section tabindex="-1" id="short"><a href="#brief" class="back">回到评审结论</a><div class="done">已缩成一句话</div><h2>两项退款重试测试未通过，建议修复并验证后再上线。</h2><div class="tools"><a href="#delegate" class="primary">让 Codex 复核代码</a><a href="#home">回首页</a></div></section>
+<section tabindex="-1" id="delegate"><a href="#brief" class="back">评审结论</a><h2>允许 Codex 复核退款模块吗？</h2><p>我会把下面的问题和退款模块最近一次代码变更发给 Codex。不会发送飞书原文、日历或个人记忆。</p><div class="sheet"><strong>shop-demo / refunds　只读</strong><small>仅本次，示例费用上限 ¥0.20。不会提交代码。</small><p>复核退款重试路径，确认同一订单能否重复发起退款。</p></div><div class="tools"><a href="#reviewed" class="primary">允许这次复核</a><a href="#brief">保留现有结论</a></div></section>
+<section tabindex="-1" id="reviewed"><a href="#brief" class="back">评审结论</a><div class="done">Codex 已完成只读复核</div><h2>代码复核也发现了重复退款风险。</h2><p>重试时会生成新的请求编号，第二次退款可能被当作新请求。仍建议暂缓上线，等修复后再跑那两项测试。</p><div class="sheet"><strong>还没有验证修复结果</strong><small>本次只看了代码，没有修改文件或运行测试。</small></div><div class="tools"><a href="#home" class="primary">回首页</a></div><details><summary>依据和分工</summary><p>本机文档助手核对测试清单。Codex 只读复核了 refunds 模块的变更。Mori 汇总两边结论。</p></details></section>
+<section tabindex="-1" id="need"><a href="#home" class="back">首页</a><div class="flag">需要你决定</div><h2>评审提前到 14:00，准备时间和访谈冲突。</h2><p>你希望评审前留半小时。今天 13:00 到 13:30 还空着，要留给评审准备吗？</p><div class="times" aria-label="今天下午的安排">
+<div class="slot"><time>13:00</time><span class="add">可用 30 分钟</span></div>
+<div class="slot"><time>13:30</time><span class="conflict">用户访谈　已约好</span></div>
+<div class="slot"><time>14:00</time><span>产品评审　原定 15:00</span></div></div><div class="tools"><a href="#reserve" class="primary">查看安排</a><a href="#later">稍后提醒</a><a href="#skip">这次不用</a></div><details><summary>为什么提醒我？</summary><p>工作日历今天 10:05 收到会议改期。你之前说过“评审前留半小时准备”。这条偏好只影响建议，Mori 还没改动日历。</p><div class="links"><a href="#preference">调整这条偏好</a><a href="#calendar">查看日历授权</a></div></details></section>
+<section tabindex="-1" id="reserve"><a href="#need" class="back">返回建议</a><h2>为今天的评审留出半小时？</h2><div class="sheet"><strong>准备产品评审</strong><small>今天 13:00–13:30　工作日历</small><p>只为自己新增一条私人日程。不邀请他人，不移动访谈。</p></div><div class="tools"><a href="#added" class="primary">添加到工作日历</a><a href="#skip">这次不用</a></div></section>
+<section tabindex="-1" id="added"><a href="#home" class="back">首页</a><div class="done">日历已确认</div><h2>已留出 13:00 到 13:30。</h2><p>今天 13:30 的访谈和 14:00 的评审都没改动。</p><div class="tools"><a href="#quiet" class="primary">回首页</a><a href="#calendar">查看日历范围</a></div></section>
+<section tabindex="-1" id="later"><a href="#home" class="back">首页</a><h2>今天 12:30 再提醒你。</h2><p>届时会重新检查冲突。如果会议取消或你已经安排好，就不再提醒。</p><div class="tools"><a href="#quiet" class="primary">回首页</a></div></section>
+<section tabindex="-1" id="skip"><a href="#home" class="back">首页</a><h2>这次不再提醒。</h2><p>没有修改日历。以后仍会按你的偏好检查评审前的准备时间。</p><div class="tools"><a href="#quiet" class="primary">回首页</a><a href="#preference">修改偏好</a></div></section>
+<section tabindex="-1" id="recent"><a href="#home" class="back">首页</a><h2>最近</h2><p>按事情继续，不用记得交给了谁。</p><a href="#running" class="row"><span><b>整理本周用户访谈</b><small>正在核对第 3 份访谈稿</small></span></a><a href="#brief" class="row"><span><b>周五产品评审</b><small>建议暂缓上线，待核对退款重试</small></span></a><a href="#agenda" class="row"><span><b>查看日程</b><small>今天的会议、提醒和持续关注</small></span></a></section>
+<section tabindex="-1" id="running"><a href="#recent" class="back">最近</a><h2>整理本周用户访谈</h2><p>本机文档助手已整理前两份访谈，正在核对第三份。你可以离开，结果会回到这里。</p><div class="tools"><a href="#recent" class="primary">返回最近</a><a href="#stopped">停止整理</a></div></section>
+<section tabindex="-1" id="stopped"><a href="#recent" class="back">最近</a><h2>已停止整理。</h2><p>已保留前两份摘要。第三份未处理完成，没有修改原稿。</p><div class="tools"><a href="#running" class="primary">继续剩余部分</a><a href="#home">回首页</a></div></section>
+<section tabindex="-1" id="agenda"><a href="#recent" class="back">最近</a><h2>今天的日程</h2><div class="times"><div class="slot"><time>13:30</time><span>用户访谈</span></div><div class="slot"><time>14:00</time><span>产品评审</span></div></div><a href="#need" class="row"><span><b>准备时间不足</b><small>查看这次改期的影响</small></span></a><a href="#calendar" class="row"><span><b>工作日历</b><small>管理日历连接与持续关注</small></span></a></section>
+<section tabindex="-1" id="more"><a href="#home" class="back">首页</a><h2>添加资料或指定 Agent</h2><a href="#connect" class="row"><span><b>选择飞书文档</b><small>本次可用《上线清单》</small></span></a><a href="#apps" class="row"><span><b>从应用选择</b><small>查看连接和可用范围</small></span></a><a href="#agents" class="row"><span><b>指定 Agent</b><small>不指定时由 Mori 选择</small></span></a></section>
+<section tabindex="-1" id="mine"><a href="#home" class="back">首页</a><h2>我的</h2><a href="#apps" class="row"><span><b>连接的应用</b><small>查看哪些资料可以读取，哪些变化会被关注</small></span></a><a href="#memory" class="row"><span><b>记忆与偏好</b><small>修改或忘记已保存的内容</small></span></a><a href="#agents" class="row"><span><b>可用的 Agent</b><small>查看能力和使用范围</small></span></a><a href="#privacy" class="row"><span><b>通知与隐私</b><small>提醒时间、云端处理和操作权限</small></span></a></section>
+<section tabindex="-1" id="apps"><a href="#mine" class="back">我的</a><h2>连接的应用</h2><a href="#calendar" class="row"><span><b>工作日历</b><small>已连接，只读时间和标题。上次同步 10:05</small></span></a><a href="#connect" class="row"><span><b>飞书文档</b><small>按次选择文件，无长期读取权限</small></span></a><details><summary>为什么没有权限也能看到文档名？</summary><p>评审邀请的标题提到了《上线清单》。读取文档正文需要另外获得允许。</p></details></section>
+<section tabindex="-1" id="calendar"><a href="#apps" class="back">连接的应用</a><h2>工作日历</h2><p>工作账号。Mori 可以查看会议标题和起止时间，在评审改期时检查冲突。不能自动更改日程。</p><div class="sheet"><strong>上次成功同步　今天 10:05</strong><small>持续关注评审改期。没有读取会议描述或参会人名单。</small></div><div class="tools"><a href="#need" class="primary">查看提醒</a><a href="#disconnect">断开连接</a></div></section>
+<section tabindex="-1" id="disconnect"><a href="#calendar" class="back">工作日历</a><h2>断开工作日历？</h2><p>将停止读取日历、暂停评审改期提醒，撤下依赖日历的建议。已保存的“评审前留半小时”偏好会保留。</p><div class="tools"><a href="#disconnected" class="primary">断开并清除缓存</a><a href="#calendar">取消</a></div></section>
+<section tabindex="-1" id="disconnected"><a href="#home" class="back">首页</a><h2>已断开工作日历。</h2><p>已停止同步并清除本机日历缓存。原日历和已交付的评审结论仍然保留。</p><div class="tools"><a href="#quiet" class="primary">回首页</a></div></section>
+<section tabindex="-1" id="memory"><a href="#mine" class="back">我的</a><h2>记忆与偏好</h2><p>以下两条是你明确让我记住的。</p><a href="#preference" class="row"><span><b>评审前留 30 分钟准备</b><small>用于发现日程冲突</small></span></a><a href="#writing" class="row"><span><b>评审材料先写结论</b><small>用于整理评审材料</small></span></a><details><summary>从使用中学习</summary><p>如果你反复把结论移到最前面，Mori 可以在下一次整理时询问是否记住。未经你确认，不会变成长久规则。</p></details></section>
+<section tabindex="-1" id="preference"><a href="#memory" class="back">记忆与偏好</a><h2>评审前留 30 分钟准备</h2><p>来自你上周五的交代。仅用于评审准备提醒，没有授予修改日历的权限。</p><div class="sheet"><strong>今天用过一次</strong><small>工作日历里的评审改期后，Mori 用这条偏好发现了时间冲突。</small></div><div class="tools"><a href="#changed" class="primary">改成 20 分钟</a><a href="#forget">忘掉这条</a><a href="#need">查看提醒</a></div></section>
+<section tabindex="-1" id="changed"><a href="#home" class="back">首页</a><h2>以后评审前留 20 分钟。</h2><p>今天 13:40 到 14:00 仍有访谈。可以提前到 13:10 至 13:30 准备，尚未写入日历。</p><div class="tools"><a href="#preference" class="primary">撤销修改</a><a href="#home">结束示例</a></div></section>
+<section tabindex="-1" id="forget"><a href="#preference" class="back">回到偏好</a><h2>忘掉准备时间的偏好？</h2><p>Mori 会删除这条记忆，更新相关摘要，并撤下今天的准备提醒。原对话和日历都保留。</p><div class="tools"><a href="#forgot" class="primary">确认忘记</a><a href="#preference">取消</a></div></section>
+<section tabindex="-1" id="forgot"><a href="#home" class="back">首页</a><h2>已忘记这条偏好。</h2><p>已撤下由它触发的准备提醒。以后不会用这条偏好判断冲突。原对话和日历没有被删除。</p><div class="tools"><a href="#quiet" class="primary">回首页</a></div></section>
+<section tabindex="-1" id="writing"><a href="#memory" class="back">记忆与偏好</a><h2>评审材料先写结论</h2><p>来自你上周的要求“以后评审材料都把结论放在最前面”。本次评审已采用。</p><div class="tools"><a href="#brief" class="primary">查看本次结论</a><a href="#without">这次不用</a></div></section>
+<section tabindex="-1" id="without"><a href="#home" class="back">首页</a><h2>这次按测试顺序整理。</h2><p>支付回调已通过。退款重试有两项测试未通过。考虑到重复退款风险，建议暂缓上线。</p><div class="tools"><a href="#brief" class="primary">还原本次结论</a></div><details><summary>对以后有什么影响？</summary><p>这次没有修改已保存的记忆。下一次评审仍然先写结论。</p></details></section>
+<section tabindex="-1" id="agents"><a href="#mine" class="back">我的</a><h2>可用的 Agent</h2><p>交代任务时可以让 Mori 选择，也可以在输入框用 @ 指定。</p><a href="#brief" class="row"><span><b>本机文档助手</b><small>整理已选资料，在本机处理</small></span></a><a href="#delegate" class="row"><span><b>Codex</b><small>可复核代码，向外发送内容前需要你确认</small></span></a></section>
+<section tabindex="-1" id="privacy"><a href="#mine" class="back">我的</a><h2>通知与隐私</h2><div class="sheet"><strong>安静时段　22:00–08:00</strong><small>普通更新留到简报。明确托付的提醒仍按约定送达。</small></div><a href="#apps" class="row"><span><b>数据访问</b><small>工作日历只读，桌面未共享</small></span></a><a href="#agents" class="row"><span><b>模型和 Agent</b><small>默认本机处理。外发或超出预算须确认</small></span></a></section>
+</main>
+<footer><span>离线交互稿 v1.0.0　点击示例体验，不执行真实操作。各场景独立。</span>
+<div class="links"><a href="../docs/09-personal-interaction-v1-0-0.md">交互要求</a><a href="../docs/00-version-history.md">版本记录</a></div></footer>
+</body>
+</html>

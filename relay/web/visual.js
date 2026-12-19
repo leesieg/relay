@@ -7,6 +7,11 @@ const THEMES = {
   clay:{label:'赤陶红',bg:'#B84228',hi:'#DC654A'},
 };
 const I = {
+  progress:'<path d="M11 2a8 8 0 1 1-9 9M2.5 7l1-2M6 3l2-1m-2 8 3 3 5-5"/>',
+  shield:'<path d="M10 2l7 3v5c0 5-7 8-7 8s-7-3-7-8V5Z"/><path d="m7 10 2 2 4-4"/>',
+  search:'<circle cx="9" cy="9" r="6"/><path d="m13.5 13.5 4 4"/>',
+  person:'<circle cx="10" cy="7" r="3.1"/><path d="M3 17v-1c0-5 14-5 14 0v1"/>',
+  paper:'<path d="M5 2h7l4 4v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1Zm6 0v5h5M7 11h6M7 14h4"/>',
   chat:'<path d="M4 5.5h12a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H9l-4 3v-3H4a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1z"/>',
   follow:'<circle cx="10" cy="10" r="7"/><path d="M10 6v4l2.5 2"/>',
   ideas:'<path d="M7.5 15.5h5M8 17.5h4M10 3a5 5 0 0 0-3 9c.6.5 1 1.2 1 2h4c0-.8.4-1.5 1-2a5 5 0 0 0-3-9z"/>',

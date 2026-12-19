@@ -11,3 +11,5 @@ bridge-*.lock
 *.pem
 *.key
 playwright-report/
+
+node_modules/

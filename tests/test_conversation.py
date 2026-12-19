@@ -118,7 +118,7 @@ class Conversation(unittest.TestCase):
         self.assertEqual(rows[3]["notice"],oid)
 
     @unittest.skipUnless(shutil.which("node"), "Node needed for client formatter and reference rules")
-    def test_plain_text_formatter_and_unambiguous_followup(self):
+    def test_plain_text_formatter_and_explicit_quote_only(self):
         self.cmd("chat", text="@dsh 用一段话解释")
         self.approve(1)
         self.finish(1, "示例 **结论**。\n\n- 第一点\n- 第二点\n\n> 引用\n\n```html\n<b>字面示例</b>\n```")
@@ -129,11 +129,91 @@ for(const name of ['visual','conversation'])vm.runInContext(fs.readFileSync('rel
 const o=ctx.D.outbox.at(-1),html=ctx.answerHTML(o.body);
 for(const part of ['<strong>结论</strong>','<ul>','<blockquote>引用</blockquote>','&lt;b&gt;'])assert.ok(html.includes(part));
 assert.ok(!html.includes('<b>字面示例'));
-assert.equal(ctx.suggestedQuote('再短一点',o.published+10),o.id);
-assert.equal(ctx.suggestedQuote('明天的日程',o.published+10),null);
-assert.equal(ctx.suggestedQuote('再短一点',o.published+3600),null);
-ctx.D.tickets.push({id:2,stage:'working'});
-assert.equal(ctx.suggestedQuote('再短一点',o.published+10),null);
+assert.equal(typeof ctx.suggestedQuote,'undefined');
+const answer=ctx.D.conversation[0].replies[0];
+assert(ctx.canQuote(answer));
+assert(!ctx.canQuote({...answer,status:'unpublished'}));
+assert(!ctx.canQuote({...answer,delivery:null}));
 """
         subprocess.run(["node","-e",script], input=json.dumps(self.e.state()), text=True,
                        cwd=Path(__file__).resolve().parents[1], check=True, timeout=10)
+
+    def test_team_followup_preserves_original_aggregate_and_its_quote(self):
+        self.cmd("chat",text="@gpt @grok 各给一个建议")
+        self.approve(2)
+        self.finish(2,"第一版")
+        self.approve(3)
+        self.finish(3,"另一位的意见")
+        first=self.turns()[0]["replies"][0]["delivery"]
+        self.cmd("chat",ticket=2,text="请展开第一点")
+        self.assertEqual(self.e.ticket(1)["stage"],"collecting")
+        self.approve(2)
+        self.finish(2,"展开后的版本")
+        turns=self.turns()
+        self.assertEqual([[(r["ticket"],r["status"]) for r in t["replies"]] for t in turns],
+                         [[(1,"answer")],[(1,"answer")]])
+        self.assertEqual(turns[0]["replies"][0]["delivery"],first)
+        second=turns[1]["replies"][0]["delivery"]
+        self.assertNotEqual(first,second)
+        self.assertIn("展开后的版本",self.e.one("SELECT body FROM outbox WHERE id=?",second)["body"])
+        self.cmd("chat",text="解释首版",reply_to=first)
+        self.assertIn("第一版",self.e.ticket(4)["prompt"])
+        self.assertNotIn("展开后的版本",self.e.ticket(4)["prompt"])
+
+    def test_parallel_revisions_and_delayed_delivery_use_the_triggering_turn(self):
+        self.cmd("chat",text="@gpt @grok 原始问题")
+        for tid in (2,3):
+            self.approve(tid)
+            self.finish(tid,f"初稿{tid}")
+        self.cmd("settings",limit=0)
+        self.cmd("chat",ticket=2,text="第二位修改")
+        self.cmd("chat",ticket=3,text="第三位修改")
+        self.approve(3)
+        self.approve(2)
+        self.finish(3,"修改3")
+        self.assertEqual(self.e.ticket(1)["stage"],"collecting")
+        self.finish(2,"修改2")
+        self.assertEqual([t["replies"][0]["status"] for t in self.turns()],["answer","unpublished","unpublished"])
+        with self.e.tx():
+            self.e.q("UPDATE follows SET due=? WHERE kind='digest'",self.now)
+        self.e.tick()
+        turns=self.turns()
+        self.assertTrue(all(len(t["replies"])==1 for t in turns))
+        reports={o["id"]:o["body"] for o in self.e.state()["outbox"]}
+        texts=[reports[t["replies"][0]["delivery"]] for t in turns]
+        self.assertIn("初稿3",texts[0])
+        self.assertIn("修改2",texts[1])
+        self.assertIn("修改3",texts[2])
+        self.assertIn("初稿2",texts[2])
+        self.assertEqual([p["turn"] for p in self.e.state()["conversation"][-1]["parts"]],
+                         [turns[2]["event"],turns[1]["event"]])
+
+    def test_team_followup_finishing_before_peer_keeps_both_answers(self):
+        self.cmd("chat",text="@gpt @grok 多人")
+        self.approve(2)
+        self.cmd("chat",ticket=2,text="请继续")
+        self.finish(2,"原答案")
+        self.approve(2)
+        self.finish(2,"新答案")
+        self.assertEqual(self.e.ticket(1)["stage"],"collecting")
+        self.approve(3)
+        self.finish(3,"慢速同事")
+        turns=self.turns()
+        reports={o["id"]:o["body"] for o in self.e.state()["outbox"]}
+        self.assertIn("原答案",reports[turns[0]["replies"][0]["delivery"]])
+        self.assertIn("新答案",reports[turns[1]["replies"][0]["delivery"]])
+
+    def test_legacy_team_aggregates_bind_to_their_original_finish_events(self):
+        self.cmd("chat",text="@gpt @grok 第一轮")
+        for tid in (2,3):
+            self.approve(tid)
+            self.finish(tid,f"初稿{tid}")
+        self.cmd("chat",ticket=2,text="补充说明")
+        self.approve(2)
+        self.finish(2,"修订")
+        with self.e.tx():
+            self.e.q("""UPDATE inbox SET dedup='collect:1:2:' || (id-1)
+                        WHERE ticket=1 AND kind='task.succeeded'""")
+        turns=self.turns()
+        self.assertEqual([t["replies"][0]["status"] for t in turns],["answer","answer"])
+        self.assertLess(turns[0]["replies"][0]["delivery"],turns[1]["replies"][0]["delivery"])

@@ -2,6 +2,7 @@
 import argparse
 import fcntl
 import hashlib
+import hmac
 import imaplib
 import json
 import os
@@ -10,9 +11,11 @@ import ssl
 import sys
 import time
 from pathlib import Path
+from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
+from . import workspace_proof
 from .ingest import calendar, mail
 
 
@@ -52,8 +55,15 @@ class Bridge:
             r.read()
 
     def state(self):
-        with urlopen(self.url+"state",timeout=15) as r:
-            return json.load(r)
+        req = Request(self.url+"state", headers={"X-Relay-Bridge":"telegram"})
+        with urlopen(req,timeout=15) as r:
+            state = json.load(r)
+        session = state.get("session")
+        proof = state.get("workspace_proof")
+        if not (isinstance(session, str) and session and isinstance(proof, str)
+                and hmac.compare_digest(proof.encode(), workspace_proof(self.token, session).encode())):
+            raise SystemExit("Telegram 连接器与 Relay 工作区不匹配，请检查 --home 和 --port，并确认服务已升级。")
+        return state
 
     def message(self, text, key, state):
         req=Request(self.url+"chat",json.dumps({"text":text,"request_id":self.prefix+key,"origin":"private-im"}).encode(),
@@ -120,6 +130,9 @@ def telegram_pass(b,token,owner,mirror):
             raise ValueError("IM 服务未接受本次请求")
         return result["result"]
     state=b.state()
+    if not mirror and b.get("published"):
+        # The next opt-in starts at the then-current tail.
+        b.set("published","")
     if mirror and not b.get("published"):
         b.set("published",max((o["id"] for o in state["outbox"]),default=0))
     offset=b.get("updates")
@@ -132,7 +145,14 @@ def telegram_pass(b,token,owner,mirror):
     for u in updates:
         m=u.get("message",{});chat=m.get("chat",{})
         if chat.get("type")=="private" and str(chat.get("id"))==owner and str(m.get("from",{}).get("id"))==owner and m.get("text"):
-            b.message(m["text"],"telegram:"+str(u["update_id"]),state)
+            try:
+                b.message(m["text"],"telegram:"+str(u["update_id"]),state)
+            except HTTPError as exc:
+                # Only a definitive local input rejection can advance the cursor.
+                if exc.code not in (400, 413):
+                    raise
+                print(f"Telegram 更新 #{u['update_id']} 被本机拒绝（HTTP {exc.code}），已跳过。请修正后重发。",
+                      file=sys.stderr)
         b.set("updates",u["update_id"]+1)
     if not mirror:
         return
@@ -178,9 +198,6 @@ def main():
     if not (home/"source-token").exists():
         p.error("未找到事件令牌，请先启动同一数据目录的 Relay。")
     b=Bridge(home,args.port,args.kind+":"+ident)
-    if args.kind=="telegram" and not args.mirror:
-        # Next opt-in starts at the then-current tail, rather than replaying an unmirrored interval.
-        b.set("published","")
     delay=interval
     print(f"Relay · {args.kind} 已启动；等待真实事件。",flush=True)
     try:

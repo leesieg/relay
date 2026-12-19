@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Relay · Mori 整体架构 v2.0.0</title>
+<style>
+:root{color-scheme:light;--ink:#162d41;--muted:#415d70;--line:#9bb1bf;--blue:#175488;--green:#006751;--purple:#654398}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:#f5f7f8;font:15px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:1140px;margin:auto;padding:28px 36px 20px}
+header,footer,.row,.cap{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+a{color:var(--blue);text-underline-offset:4px}
+nav{display:flex;gap:18px;font-size:14px}
+.mark{display:flex;gap:10px;align-items:center;font-weight:680;letter-spacing:.03em;font-size:14px}
+.mark svg{height:26px;width:26px}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(25px,3.2vw,37px);line-height:1.24;letter-spacing:-.025em;margin:22px 0 6px}
+.intro{color:var(--muted);font-size:16px;margin-bottom:20px}
+h2{font-size:18px;line-height:1.4}
+h3{font-size:17px;line-height:1.4}
+small,.hint{font-size:13px;color:var(--muted)}
+
+body{background:#f7f7f3;color:#162d41}main{max-width:1220px}footer{border-top:1px solid #cdd6d5;margin-top:16px;padding:12px 0;font-size:13px;color:#435d6b}.box{border:1px solid #cbd6df;background:white;border-radius:15px;padding:16px 20px}.box p{margin:6px 0 0;color:#40576b}.box h2{font-size:18px;color:#175488}.box b{font-weight:630}.box small{line-height:1.55}.teal{background:#e8f6f0;border-color:#80b6a3}.teal h2,.teal b{color:#055849}.eyebrow{font-size:12px;font-weight:600;color:#506678;letter-spacing:.04em}section{min-width:0}body,main{overflow-wrap:anywhere}.rule{margin:0 6px;color:#8d9b9d}
+
+.rail,.parts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.rail .box{grid-column:span 2}.rail .box:nth-child(2){background:#edf3fc;border-color:#b5cbe0}
+.edge{display:block;width:100%;height:27px}.core{padding:18px 22px}.core .row{margin-bottom:14px}
+.inner{border-top:1px solid #b3d6c9;border-bottom:1px solid #b3d6c9;padding:13px 0;margin:0 0 12px}
+.inner section{padding-left:12px;border-left:2px solid #a0ccbb}.inner section:first-child{border:0;padding:0}
+.parts p{font-size:14px;line-height:1.65}.parts h3{font-size:16px;color:#0b5c4d}
+.bottom .box{padding:14px 16px}.bottom h2{font-size:17px}.bottom small{display:block;padding-top:9px;color:#555b64}
+.guard{display:flex;gap:6px 18px;flex-wrap:wrap;align-items:center;color:#294e47;font-size:14px}
+.return{margin-top:13px;display:flex;align-items:baseline;gap:5px 14px;background:#fff5e4;color:#744116;border-radius:12px;padding:12px 17px;flex-wrap:wrap}
+@media(max-width:830px){.parts{grid-template-columns:1fr 1fr}.inner section:nth-child(odd){padding:0;border:0}.edge.second{height:12px;visibility:hidden}}
+@media(max-width:560px){.parts,.rail{grid-template-columns:1fr}.rail .box{grid-column:auto}.inner section{border:0;padding:0}.edge{visibility:hidden;height:14px}}
+@media print{.edge{height:18px}.inner{padding:8px 0;margin-bottom:8px}.parts p,.guard,.bottom small{font-size:12px}.bottom .box{padding:10px}.return{margin-top:8px;padding:8px}.core .row{margin-bottom:6px}}
+
+@media(max-width:720px){main{padding:18px 15px}.box{padding:14px}.intro{font-size:15px}nav{gap:14px}footer{gap:6px;display:grid}}
+@page{size:A4 landscape;margin:7mm}
+@media print{body{background:white;print-color-adjust:exact;-webkit-print-color-adjust:exact}main{padding:0;font-size:13px}header,footer,.intro{font-size:12px}h1{font-size:24px;margin:12px 0 4px}.intro{margin-bottom:10px}.box{padding:10px 12px}.box h2{font-size:16px}.box h3{font-size:14px}footer{margin-top:10px;padding:5px 0}}
+</style>
+</head>
+<body>
+<main>
+<header>
+ <div class="mark"><svg viewBox="0 0 28 28" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect width="28" height="28" rx="8" fill="#185c85"/><path d="M7 8H16A4 4 0 0 1 16 16H8M13 16L19 22" fill="none" stroke="white" stroke-width="2.6" stroke-linecap="round"/><circle cx="8" cy="16" r="2.3" fill="#8bedcc"/></svg>RELAY　/　Mori 整体架构　·　v2.0.0</div>
+ <nav><a href="../docs/08-autonomous-agent-v2-0-0.md">查看方案</a><a href="../docs/00-version-history.md">版本记录</a></nav>
+</header>
+<h1>一条消息时间线，多个并行的委托</h1>
+<p class="intro">用户和 Mori 始终在同一个地方交流。Relay 在本机管理每件事的资料、权限、执行进展和提醒。</p>
+<div class="rail">
+ <section class="box"><div class="cap"><h2>你与 Mori</h2><span class="eyebrow">浏览器 · 一个输入框</span></div>
+ <p>提问、交办、引用一条答复、确认或停止操作。<br>任务、日程与搜索都能定位到相应消息。</p></section>
+ <section class="box"><div class="cap"><h2>持续发生的变化</h2><span class="eyebrow">本机服务在线</span></div>
+ <p>提醒到期、关注的来源出现变化、委托返回结果。<br>可在关闭工作区页面后继续跟进。</p></section>
+</div>
+<svg class="edge" viewBox="0 0 1000 27" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="用户消息与后台事件进入同一个本机服务，交付回到 Mori">
+<path d="M247 0V27 M753 0V27" stroke="#618878" stroke-width="2" fill="none"/><path d="M241 8L247 2L253 8 M241 19L247 25L253 19 M747 19L753 25L759 19" stroke="#36745f" stroke-width="2" fill="none"/></svg>
+<section class="box core teal">
+ <div class="row"><h2>Relay 本机服务　·　Mori 决策与长期跟进</h2><small>Python 运行时　／　SQLite 持久记录</small></div>
+ <div class="inner parts">
+  <section><h3>消息与事项</h3><p>按事件记录输入和回报<br>结合日期、语义与指代找回依据</p></section>
+  <section><h3>记忆与上下文</h3><p>按需取用已授权资料<br>区分偏好、原文和临时引用</p></section>
+  <section><h3>模型与工具决策</h3><p>回答或提出工具调用<br>对影响、权限和用量做检查</p></section>
+  <section><h3>任务与主动提醒</h3><p>记录期限、状态和检查结果<br>处理重复、过期、暂停及撤销</p></section>
+ </div>
+ <div class="guard"><b>执行控制</b><span>目标与参数核对</span><span>数据授权</span><span>预算与审批</span><span>停止与撤权</span><span>结果核验</span></div>
+</section>
+<svg class="edge second" viewBox="0 0 1000 27" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="按需调用模型、应用、桌面与外部成员，结果分别回到本机服务">
+<path transform="translate(120 0)" d="M0 0V27 M-6 8L0 2L6 8 M-6 19L0 25L6 19" fill="none" stroke="#558675" stroke-width="1.8"/><path transform="translate(374 0)" d="M0 0V27 M-6 8L0 2L6 8 M-6 19L0 25L6 19" fill="none" stroke="#558675" stroke-width="1.8"/><path transform="translate(626 0)" d="M0 0V27 M-6 8L0 2L6 8 M-6 19L0 25L6 19" fill="none" stroke="#558675" stroke-width="1.8"/><path transform="translate(880 0)" d="M0 0V27 M-6 8L0 2L6 8 M-6 19L0 25L6 19" fill="none" stroke="#558675" stroke-width="1.8"/></svg>
+<div class="parts bottom">
+ <section class="box"><h2>模型服务</h2><p>本机 Qwen3-VL 2B<br>可选云端 DeepSeek</p><small>文字与窗口画面分别授权</small></section>
+ <section class="box"><h2>个人应用</h2><p>飞书文档、群消息、日历<br>邮箱与通用事件源</p><small>按连接和已选范围读取</small></section>
+ <section class="box"><h2>桌面执行</h2><p>Freefall 规划与操作<br>计算器、文本编辑测试文档</p><small>限定窗口、页内授权、可停止</small></section>
+ <section class="box"><h2>外部 Agent</h2><p>DSH、Codex、Claude Code<br>GPT、Grok、Devin 等</p><small>按本机接入状态和委托启用</small></section>
+</div>
+<div class="return"><b>交付给你</b><span>结果、待确认操作和到期提醒回到同一时间线。晚到的结果带上原问题，查看旧消息不会切换上下文。</span></div>
+<footer><span>2026-12-19　·　正式工作区，待人工验收</span><span>图中列出可接入能力，实际可用范围以授权和配置为准。</span></footer>
+</main>
+</body>
+</html>

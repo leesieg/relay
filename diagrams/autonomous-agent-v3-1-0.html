@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Relay · Mori 整体架构 v3.1.0</title>
+<style>
+:root{color-scheme:light;--ink:#162d41;--muted:#415d70;--line:#9bb1bf;--blue:#175488;--green:#006751;--purple:#654398}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:#f5f7f8;font:15px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:1140px;margin:auto;padding:28px 36px 20px}
+header,footer,.row,.cap{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+a{color:var(--blue);text-underline-offset:4px}
+nav{display:flex;gap:18px;font-size:14px}
+.mark{display:flex;gap:10px;align-items:center;font-weight:680;letter-spacing:.03em;font-size:14px}
+.mark svg{height:26px;width:26px}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(25px,3.2vw,37px);line-height:1.24;letter-spacing:-.025em;margin:22px 0 6px}
+.intro{color:var(--muted);font-size:16px;margin-bottom:20px}
+h2{font-size:18px;line-height:1.4}
+h3{font-size:17px;line-height:1.4}
+small,.hint{font-size:13px;color:var(--muted)}
+
+body{background:#f7f7f3;color:#162d41}main{max-width:1220px}footer{border-top:1px solid #cdd6d5;margin-top:16px;padding:12px 0;font-size:13px;color:#435d6b}.box{border:1px solid #cbd6df;background:white;border-radius:15px;padding:16px 20px}.box p{margin:6px 0 0;color:#40576b}.box h2{font-size:18px;color:#175488}.box b{font-weight:630}.box small{line-height:1.55}.teal{background:#e8f6f0;border-color:#80b6a3}.teal h2,.teal b{color:#055849}.eyebrow{font-size:12px;font-weight:600;color:#506678;letter-spacing:.04em}section{min-width:0}body,main{overflow-wrap:anywhere}.rule{margin:0 6px;color:#8d9b9d}
+
+main{max-width:1260px}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(4,minmax(0,1fr))}
+.sources .box{grid-column:span 2}.sources .box:last-child{background:#edf4fc;border-color:#b7cde1}
+.box p{font-size:14px;line-height:1.6}
+.edge{width:100%;height:26px;display:block}
+.host{background:white;border:1.5px solid #92abac;border-radius:18px;padding:16px 18px 14px}
+.host .row{margin:0 4px 13px}
+.pair{display:grid;align-items:stretch;grid-template-columns:minmax(0,1.52fr) 106px minmax(0,1fr)}
+.pair h2{font-size:20px}.pair b{display:block;margin-bottom:3px}
+.skills{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;margin:12px 0 0}
+.skills p{margin:0;border-left:2px solid #81b5a5;padding-left:10px;line-height:1.44}
+.pi{background:#f3effe;border-color:#c6b4e8}.pi h2,.pi b{color:#5a3e90}
+.pi p{margin-top:11px}.pi small{display:block;margin-top:9px;color:#584b76;border-top:1px solid #d2c5eb;padding-top:8px}
+.bus{display:flex;flex-direction:column;justify-content:center;align-items:center;color:#48586a;font-size:13px;gap:6px;font-weight:550}
+.bus svg{width:90px;height:28px}
+.control{background:#eef4f7;border-radius:10px;display:flex;gap:6px 16px;align-items:center;justify-content:space-around;flex-wrap:wrap;margin-top:12px;padding:11px 14px;color:#20425e;font-size:14px}
+.bottom .box{padding:14px 16px}.bottom h2{font-size:17px}.bottom small{display:block;border-top:1px solid #dbe1e4;margin-top:9px;padding-top:7px}
+@media(max-width:950px){.pair{grid-template-columns:minmax(0,1fr) 80px minmax(0,1fr)}.bus svg{width:67px}.skills{grid-template-columns:1fr}.bottom{grid-template-columns:1fr 1fr}.edge.second{visibility:hidden;height:12px}}
+@media(max-width:720px){.grid,.pair{grid-template-columns:1fr}.sources .box{grid-column:auto}.bus{flex-direction:row;min-height:48px;gap:13px}.bus svg{transform:rotate(90deg);width:42px}.skills{gap:14px}.host{padding:14px 11px}.edge{visibility:hidden;height:12px}.control{justify-content:flex-start}.pi p{margin-top:6px}}
+@media print{.grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}.pair{grid-template-columns:minmax(0,1.55fr) 88px minmax(0,1fr)}.skills{grid-template-columns:1fr 1fr}.edge,.edge.second{height:18px;visibility:visible}.box p,.control,.bottom small,.bus,.pi small{font-size:12px}.host,.bottom .box{padding:10px}.host .row{margin-bottom:8px}.control{margin-top:8px;padding:7px}.bottom small{padding-top:6px;margin-top:6px}.pi p{margin-top:6px}}
+
+@media(max-width:720px){main{padding:18px 15px}.box{padding:14px}.intro{font-size:15px}nav{gap:14px}footer{gap:6px;display:grid}}
+@page{size:A4 landscape;margin:7mm}
+@media print{body{background:white;print-color-adjust:exact;-webkit-print-color-adjust:exact}main{padding:0;font-size:13px}header,footer,.intro{font-size:12px}h1{font-size:24px;margin:12px 0 4px}.intro{margin-bottom:10px}.box{padding:10px 12px}.box h2{font-size:16px}.box h3{font-size:14px}footer{margin-top:10px;padding:5px 0}}
+</style>
+</head>
+<body>
+<main>
+<header>
+ <div class="mark"><svg viewBox="0 0 28 28" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect width="28" height="28" rx="8" fill="#185c85"/><path d="M7 8H16A4 4 0 0 1 16 16H8M13 16L19 22" fill="none" stroke="white" stroke-width="2.6" stroke-linecap="round"/><circle cx="8" cy="16" r="2.3" fill="#8bedcc"/></svg>RELAY　/　Mori 整体架构　·　v3.1.0</div>
+ <nav><a href="../docs/08-autonomous-agent-v3-1-0.md">查看方案</a><a href="../docs/00-version-history.md">版本记录</a></nav>
+</header>
+<h1>Mori 负责长期跟进，Pi 负责单次任务</h1>
+<p class="intro">一个对话入口。Mori 选择相关资料、决定何时提醒你，也决定哪些工具能被调用。</p>
+<div class="grid sources">
+ <section class="box"><div class="cap"><h2>你与 Mori</h2><span class="eyebrow">浏览器 · 持续时间线</span></div>
+ <p>输入、引用、批准或停止。结果和提醒回到对应的消息。</p></section>
+ <section class="box"><div class="cap"><h2>后台事件</h2><span class="eyebrow">本机服务在线</span></div>
+ <p>时间到达、授权来源有变化、外部 Agent 交回结果。</p></section>
+</div>
+<svg class="edge" viewBox="0 0 1000 27" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="用户消息与后台事件进入同一个本机服务，交付回到 Mori">
+<path d="M247 0V27 M753 0V27" stroke="#618878" stroke-width="2" fill="none"/><path d="M241 8L247 2L253 8 M241 19L247 25L253 19 M747 19L753 25L759 19" stroke="#36745f" stroke-width="2" fill="none"/></svg>
+<section class="host">
+ <div class="row"><h2>Relay 本机服务</h2><small>一个用户的长期状态　／　每次任务独立执行</small></div>
+ <div class="pair">
+  <section class="box teal">
+   <div class="cap"><h2>Mori 个人助理</h2><span class="eyebrow">Python · SQLite</span></div>
+   <div class="skills">
+    <p><b>理解你</b>记住偏好，接受修改和遗忘</p>
+    <p><b>关联不同事情</b>找回依据，多个候选时澄清</p>
+    <p><b>决定要关注什么</b>管理委托、到期时间和来源变化</p>
+    <p><b>决定何时打扰你</b>去重、静默、合并或及时提醒</p>
+   </div>
+  </section>
+  <div class="bus"><span>任务与工具</span>
+   <svg viewBox="0 0 90 28" xmlns="http://www.w3.org/2000/svg" aria-label="Mori 向 Pi 提供任务和工具，Pi 回调模型和工具并返回结果" role="img">
+    <path d="M3 7H87L80 1M87 7L80 13M87 21H3L10 15M3 21L10 27" stroke="#527385" stroke-width="1.8" fill="none"/></svg>
+   <span>请求与结果</span>
+  </div>
+  <section class="box pi">
+   <div class="cap"><h2>Pi Agent Core</h2><span class="eyebrow">Node.js · 1.10.0</span></div>
+   <p>驱动 DeepSeek 的多轮工具调用。可请求桌面操作，或单独委托 DSH 核对文字。</p>
+   <small>审批时退出，获准后续办原调用。通过本机管道请求 Relay，不持有模型密钥。</small>
+  </section>
+ </div>
+ <div class="control"><b>安全调用工具与外部 Agent</b><span>核对身份与目标</span><span>控制数据范围与预算</span><span>审批、撤权与停止</span><span>核验结果与防止重放</span></div>
+</section>
+<svg class="edge second" viewBox="0 0 1000 27" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="按需调用模型、应用、桌面与外部成员，结果分别回到本机服务">
+<path transform="translate(120 0)" d="M0 0V27 M-6 8L0 2L6 8 M-6 19L0 25L6 19" fill="none" stroke="#558675" stroke-width="1.8"/><path transform="translate(374 0)" d="M0 0V27 M-6 8L0 2L6 8 M-6 19L0 25L6 19" fill="none" stroke="#558675" stroke-width="1.8"/><path transform="translate(626 0)" d="M0 0V27 M-6 8L0 2L6 8 M-6 19L0 25L6 19" fill="none" stroke="#558675" stroke-width="1.8"/><path transform="translate(880 0)" d="M0 0V27 M-6 8L0 2L6 8 M-6 19L0 25L6 19" fill="none" stroke="#558675" stroke-width="1.8"/></svg>
+<div class="grid bottom">
+ <section class="box"><h2>模型网关</h2><p>首选 DeepSeek Flash<br>本机 Qwen3-VL 2B、可选 OpenAI</p><small>文字与窗口画面分别授权</small></section>
+ <section class="box"><h2>应用与资料</h2><p>飞书日历、文档、消息和邮箱<br>通用邮件、日历及事件源</p><small>按授权读取，按约定检查变化</small></section>
+ <section class="box"><h2>本机与桌面工具</h2><p>本地计算、Freefall 操作与指引<br>计算器、文本编辑测试文档</p><small>按页授权，逐项核对窗口和回执</small></section>
+ <section class="box"><h2>外部 Agent</h2><p>Pi 委托 DSH Worker<br>另可直接交给 Codex、Devin 等</p><small>DSH 单次审批原文，回报核对后交付</small></section>
+</div>
+<footer><span>2026-12-19　·　正式桌面工作区</span><span>外部能力按配置与授权启用。主模型、桌面视觉和 Pi 委托的 DSH 共用本页 DeepSeek 预算。</span></footer>
+</main>
+</body>
+</html>
