@@ -159,7 +159,7 @@ const Desk=(()=>{
         <div class="time-change">${landscape?scenery:''}<div>${stamp(x.start).split(' ')[0]}　飞书日历</div>
         <div class="time-pair"><s>${label(x.baseline)}</s><span>→</span><b>${label(x.start)}</b></div></div>
         <p>${m?'按你选的偏好':'按上次约定'}提前 ${minute} 分钟提醒。原本机提醒在 ${short(x.due)}，${lead}。</p>`+
-        actions(action('adjust','改到 '+short(x.target),true),action('keep','保留 '+short(x.due)),detail?'':why);
+        (x.deadline||x.related?.length?Controls.calendarImpact(x):'')+actions(action('adjust','改到 '+short(x.target),true),action('keep','保留 '+short(x.due)),detail?'':why);
     }else if(x.choice){
       html=`<p class="confirmed">${x.choice==='adjust'?'本机提醒已改到':'本机提醒保留在'} ${stamp(x.due)}。飞书日历仍为 ${stamp(x.start)}。</p>`+
         actions(button(`data-show-day="${x.due}"`,'查看日程'),x.undo?action('undo','撤销'):'',detail?'':why);
@@ -183,7 +183,7 @@ const Desk=(()=>{
   function watchRows(){
     const list=D.follows.filter(f=>f.status==='active'&&f.kind==='watch').map(f=>{
       const sub=data().subscriptions.find(x=>x.follow===f.id);
-      return item(`data-follow="${f.id}"`,f.title,(sub?.error||({im:'飞书群消息',mail:'飞书邮箱'}[sub?.app]||'本机来信'))+' · 至 '+stamp(f.due),'管理');
+      return item(`data-follow="${f.id}"`,f.title,Controls.summary(f,sub?.error||({im:'飞书群消息',mail:'飞书邮箱'}[sub?.app]||'本机来信')),'管理');
     });
     for(const x of linked().filter(x=>!x.pending)){
       list.push(item(`data-why="${x.follow}"`,x.title||byId('follows',x.follow).title,
@@ -202,7 +202,7 @@ const Desk=(()=>{
     if(!o?.published||o.purpose!=='result'||o.body==='[已清除]')return ['交付',note('这份结果已不可用。')];
     const tid=o.ticket,t=byId('tickets',tid),docInfo=doc(id);
     const event=chatIndex().owners.get(id),anchor=Personal.index().locations.get(id);
-    const canReview=event&&t&&D.operations?.model&&!['dsh','action'].includes(t.agent)&&!Personal.index().turns.get(event)?.isolated;
+    const canReview=event&&t&&D.operations?.model&&(!D.operations?.reviewable||D.operations.reviewable.includes(id))&&!['dsh','action'].includes(t.agent)&&!Personal.index().turns.get(event)?.isolated;
     const review=Object.entries(D.operations?.reviewsOf||{}).filter(([,source])=>source===id);
     const trace=receipt(id).map(r=>`<li>${esc(({use_calculator:'计算器',edit_document:'文本编辑',read_document:'读取文档'})[r.tool]||r.tool)}${r.number?'，读数 '+esc(r.number):''} · ${r.turns} 步，${r.frames} 帧</li>`).join('');
     const title=docInfo?.name||clipped(t?.title||'交付内容',70);
@@ -222,7 +222,7 @@ const Desk=(()=>{
   }
   function precheck(id){
     const o=byId('outbox',id),m=D.operations?.model;
-    if(!o?.published||o.purpose!=='result'||o.body==='[已清除]')return ['复核',note('交付已不可用。')];
+    if(!o?.published||o.purpose!=='result'||o.body==='[已清除]'||D.operations?.reviewable&&!D.operations.reviewable.includes(id))return ['复核',note('交付已不可用。')];
     if(!m||m.version==='local'||m.model!=='deepseek-flash')
       return ['复核授权',note('独立复核需要本页的 DeepSeek 文字授权。确认后再选择具体发送内容。')+button('data-review-model','设置本页文字授权',true)];
     if(D.settings.disabled.includes('dsh'))return ['复核授权',note('DSH 已暂停。')+button('data-nav="team"','查看成员')];

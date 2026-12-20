@@ -6,12 +6,17 @@ import threading
 
 from .links import Links, label_time
 from .continuity import Continuity
+from . import context as personal_context, suggestions
 from .feishu import APPS
 
-CLOCK = re.compile(r"(?:(今天|明天|后天|每天|工作日|每个工作日|(?:每|下)?周[一二三四五六日天])\s*)?"
-                   r"(?:(上午|下午|晚上)\s*)?(\d{1,2})(?:[:：](\d\d)|点(?:(半|\d\d?)分?)?)\s*提醒我[：:,，\s]*(.+)", re.S)
-DELAY = re.compile(r"(\d{1,5})\s*(秒|分钟|小时)后提醒我[：:,，\s]*(.+)", re.S)
+NUMBER = r"(?:\d{1,2}|[零〇一二两三四五六七八九十]{1,3})"
+DAY = (r"今天|明天|后天|每天|工作日|每个工作日|(?:每|下|本)?周[一二三四五六日天]|"
+       r"明早|明晚|今晚|今早|(?:\d{4}年)?\d{1,2}月\d{1,2}[日号]|\d{4}-\d{1,2}-\d{1,2}")
+CLOCK = re.compile(rf"(?<![\d:：])(?:(?P<day>{DAY})\s*)?(?:(早上|上午|中午|下午|晚上|凌晨)\s*)?"
+                   rf"({NUMBER})\s*(?:[:：](\d\d)|点(?:\s*(半|{NUMBER})分?)?)\s*提醒我[：:,，\s]*(.+)", re.S)
+DELAY = re.compile(r"(?<![\d.])(\d{1,5})\s*(秒|分钟|小时)后\s*提醒我[：:,，\s]*(.+)", re.S)
 DAYS = "一二三四五六日"
+QUOTES=re.compile(r'「[^」]*」|“[^”]*”|『[^』]*』|"[^"]*"|\x60[^\x60]*\x60|《[^》]*》',re.S)
 
 
 def next_date(now, anchor, cadence):
@@ -23,36 +28,122 @@ def next_date(now, anchor, cadence):
     return int(pos.timestamp())
 
 
+def clock_number(token):
+    digits="零一二三四五六七八九"
+    token=token.replace("两","二").replace("〇","零")
+    if token.isdecimal():
+        return int(token)
+    if len(token)==1 and token in digits:
+        return digits.index(token)
+    if re.fullmatch("零[一二三四五六七八九]",token):
+        return digits.index(token[1])
+    if re.fullmatch("[一二三四五六七八九]?十[一二三四五六七八九]?",token):
+        a,b=token.split("十")
+        return (digits.index(a) if a else 1)*10+(digits.index(b) if b else 0)
+    raise ValueError("请核对提醒时间，例如明早 09:15。")
+
+
+def reminder_time(match,now):
+    day,period,hour,minute,part,_=match.groups()
+    if day in ("明早","明晚","今早","今晚"):
+        if period:
+            raise ValueError("有两个时段，请核对提醒时间。")
+        period="上午" if day.endswith("早") else "晚上"
+        day="明天" if day.startswith("明") else "今天"
+    hour=clock_number(hour)
+    minute=30 if part=="半" else clock_number(minute or part or "0")
+    if (hour>23 or minute>59 or (period in ("上午","早上","凌晨") and hour>12) or
+            (period in ("下午","晚上","中午") and hour==0) or period=="晚上" and hour==12 or period=="中午" and not (hour in (1,2) or 11<=hour<=14)):
+        raise ValueError("请用 24 小时制确认提醒时间，例如明天 18:30。")
+    if (period in ("下午","晚上") and hour<12) or (period=="中午" and 1<=hour<=2):
+        hour+=12
+    if period=="凌晨" and hour==12:
+        hour=0
+    moment=datetime.fromtimestamp(now).replace(hour=hour,minute=minute,second=0,microsecond=0)
+    cadence=""
+    if day and "周" in day:
+        delta=DAYS.index(day[-1].replace("天","日"))-moment.weekday()
+        if day.startswith("下") or (not day.startswith("本") and
+                (delta<0 or delta==0 and moment.timestamp()<=now)):
+            delta+=7
+        moment+=timedelta(days=delta)
+        cadence="weekly" if day.startswith("每") else ""
+    elif day in ("明天","后天"):
+        moment+=timedelta(days=1 if day=="明天" else 2)
+    elif day and day[0].isdigit():
+        fields=list(map(int,re.findall(r"\d+",day)))
+        year,month,date=fields if len(fields)==3 else [moment.year,*fields]
+        try:
+            moment=moment.replace(year=year,month=month,day=date)
+        except ValueError:
+            raise ValueError("请核对提醒日期。") from None
+    elif day!="今天":
+        cadence={"每天":"daily","工作日":"weekdays","每个工作日":"weekdays"}.get(day,"")
+        if moment.timestamp()<=now:
+            moment+=timedelta(days=1)
+        while cadence=="weekdays" and moment.weekday()>=5:
+            moment+=timedelta(days=1)
+    due=int(moment.timestamp())
+    if datetime.fromtimestamp(due)!=moment:
+        raise ValueError("当天没有这个本地时刻，请重新确认。")
+    return due,cadence
+
+
+def reminder_example(masked):
+    """Negated, hypothetical and quoted requests cannot create a timer."""
+    before,_,after=masked.partition("提醒我")
+    return bool(re.search(r"不要|不必|不需要|无需|不用|不许|禁止|取消|撤销|别(?:再|在|帮我|给我|到|设|提醒|通知|叫我)|"
+                          r"例如|假如|举例|比如|如果|假设|如何|怎么|能否解释|会不会|据说|他说|她说|示例|转述|之前让你|上次让你",
+                          before)
+                or re.search(r"的意思|(?:过|了)(?:没|吗|没有)|[吗么][？?]?\s*$",after)
+                or any(q in masked for q in ("「","“","『",'"',chr(96))))
+
+
 def instruction(body, now):
     """Extract a user's explicit reminder, without deciding which agent does the work."""
-    match = DELAY.search(body) or CLOCK.search(body)
+    original=body
+    # Mask quoted examples, file contents and titles only for locating the command.
+    # Preserve their exact characters in both the task and the reminder title.
+    masked=QUOTES.sub(lambda m:"_"*len(m[0]),body)
+    if "提醒我" not in masked:
+        return original,None
+    if reminder_example(masked):
+        return original,None
+    match = DELAY.search(masked) or CLOCK.search(masked)
     if not match:
-        return body, None
-    goal = body[:match.start()].rstrip("，,。；; \n")
+        return original,None
+    if masked.count("提醒我")>1:
+        raise ValueError("发现多项提醒，请逐条确认时间与内容。")
+    prefix=original[:match.start()]
+    prefix=prefix.rstrip()
+    if prefix.endswith(("别","不要","不","取消","关闭","示范")):
+        return original,None
+    # Avoid interpreting a suffix of an unsupported date, range or relative duration.
+    if re.search(r"(?:\d|[零一二两三四五六七八九十]|凌晨|上午|早上|晚上|下午|中午|大|月|号|星期.|周.|明早|明天|后天|今天|点|分钟|小时|[-/])$",prefix):
+        raise ValueError("没有识别完整的提醒时间，请单独确认日期和时刻。")
+    goal=prefix.rstrip("，,。；; \n")
+    if re.fullmatch(r"(?:好|请|麻烦|能否|可以|你|帮我|帮忙|替我|先|给我|请你|为我|在|哦)+",goal.strip()):
+        goal=""
     cadence = ""
     if match.re is DELAY:
         count, unit, title = match.groups()
         due = now + int(count)*{"秒":1, "分钟":60, "小时":3600}[unit]
     else:
-        day, period, hour, minute, part, title = match.groups()
-        hour = int(hour)
-        if period in ("下午", "晚上") and hour < 12:
-            hour += 12
-        dt = datetime.fromtimestamp(now)
-        moment = dt.replace(hour=hour, minute=30 if part=="半" else int(minute or part or 0), second=0, microsecond=0)
-        if day and "周" in day:
-            delta = DAYS.index(day[-1].replace("天","日")) - dt.weekday()
-            if day.startswith("下") or delta < 0 or delta == 0 and moment.timestamp() <= now:
-                delta += 7
-            moment += timedelta(days=delta)
-            cadence = "weekly" if day.startswith("每") else ""
-        elif day in ("明天","后天"):
-            moment += timedelta(days=1 if day=="明天" else 2)
-        elif day != "今天":
-            cadence = {"每天":"daily", "工作日":"weekdays", "每个工作日":"weekdays"}.get(day, "")
-            moment = datetime.fromtimestamp(next_date(now, int(moment.timestamp()), cadence))
-        due = int(moment.timestamp())
-    return goal, dict(kind="reminder", title=title.strip("。 "), due=due, cadence=cadence)
+        title=match[6]
+        due,cadence=reminder_time(match,now)
+    raw_title=original[-len(title):]
+    # A reminder can precede an independent task. Never treat the remaining
+    # imperative as the reminder's title, or execute instructions inside a quote.
+    split=re.search(r"[。！？；;\n]\s*(?=\S)|[，,]\s*(?=(?:现在|顺便|另外|接着|再请|还请|然后请|同时请))",title)
+    if split:
+        tail=raw_title[split.end():].strip()
+        if tail:
+            goal="。".join(filter(None,(goal,tail)))
+            raw_title=raw_title[:split.start()]
+    title=raw_title.strip("。 ")
+    if not title:
+        raise ValueError("请给出明确的提醒内容。")
+    return goal,dict(kind="reminder",title=title,due=due,cadence=cadence)
 
 
 class Personal(Continuity, Links):
@@ -66,20 +157,23 @@ class Personal(Continuity, Links):
             return True
         return bool(self.one("SELECT event FROM turns WHERE event=? AND topic=?", eid, topic))
 
-    def topic_context(self):
+    def topic_context(self, *, with_sources=False):
         topic = getattr(self.scope, "topic", None)
         if not topic:
-            return ""
-        pairs = self.rows("""SELECT i.body question,o.body answer FROM turns u JOIN inbox i ON i.id=u.event
+            return ("",[]) if with_sources else ""
+        pairs = self.rows("""SELECT i.id,i.body question,o.body answer FROM turns u JOIN inbox i ON i.id=u.event
             JOIN tickets t ON t.id=i.ticket JOIN outbox o ON o.ticket=t.id
-            WHERE u.topic=? AND t.agent NOT IN ('action','freefall') AND o.published IS NOT NULL
-            AND o.purpose='result' AND u.source='' AND NOT EXISTS
+            WHERE u.topic=? AND t.stage='done' AND t.agent NOT IN ('action','freefall') AND o.published IS NOT NULL
+            AND o.purpose='result' AND u.source='' AND NOT EXISTS(SELECT 1 FROM tool_origins g WHERE g.event=i.id) AND NOT EXISTS(SELECT 1 FROM invalid_context x WHERE x.event=i.id) AND NOT EXISTS
             (SELECT 1 FROM attachments a WHERE a.event=u.event)
             ORDER BY o.id DESC LIMIT 3""", topic)
-        return "\n".join("用户："+r["question"][:600]+"\n助理："+r["answer"][:900] for r in reversed(pairs))
+        body="\n".join("用户："+r["question"][:600]+"\n助理："+r["answer"][:900] for r in reversed(pairs))
+        return (body,[r["id"] for r in pairs]) if with_sources else body
 
     def personal_state(self):
-        return dict(**self.link_state(), turns=self.rows("SELECT * FROM turns ORDER BY event"),
+        return dict(**self.link_state(), evidence=personal_context.state(self), candidates=suggestions.state(self),
+                    background=personal_context.eligible(self) if getattr(self,"gateway",None) else [],
+                    turns=self.rows("SELECT * FROM turns ORDER BY event"),
                     appointments=self.rows("SELECT * FROM appointments"),
                     pending=[dict(p, choices=[x for x in json.loads(p["choices"])
                         if x["id"] in self.picks and self.picks[x["id"]]["expires"] > self.now])
@@ -110,6 +204,7 @@ class Personal(Continuity, Links):
     def clear_memory(self, mid):
         if not self.one("SELECT id FROM memory WHERE id=?", mid):
             raise ValueError("这条偏好已失效。")
+        personal_context.retire(self,mid)
         if self.fts:
             self.q("DELETE FROM memory_search WHERE ref=?", "note:"+str(mid))
         self.q("DELETE FROM memory WHERE id=?", mid)
@@ -117,7 +212,7 @@ class Personal(Continuity, Links):
 
     def remember(self, topic, body):
         last = self.one("SELECT note FROM turns WHERE topic=? AND note IS NOT NULL ORDER BY event DESC LIMIT 1", topic)
-        old = last and self.one("SELECT * FROM memory WHERE id=?", last["note"])
+        old=last and next((m for m in self.active_notes() if m["id"]==last["note"]),None)
         if body.strip("。 ") in ("忘掉这条", "忘记这条", "撤销这条") and old:
             self.clear_memory(old["id"])
             return None, "已经忘记。原对话仍可查找。"
@@ -125,12 +220,14 @@ class Personal(Continuity, Links):
         if change and old:
             note = re.sub(r"\d+\s*分钟|半小时|一小时", change[1], old["body"], count=1)
             if note != old["body"]:
-                self.save_note(note, "对话", old["id"])
+                self.save_note(note,"对话",old["id"],expires=old["expires"])
                 return old["id"], "已更新偏好 · " + note
         if re.match(r"^(?:以后(?!.*[？?])|(?:请)?记(?:住|一下)[：:,，\s]*)", body):
             note = re.sub(r"^(?:请)?记(?:住|一下)[：:,，\s]*", "", body).strip()
             if not note or len(note)>2000 or re.search(r"密码|密钥|验证码|token|api.?key|sk-[\w-]{12}", note, re.I):
                 return None, "没有保存。请只提供不含敏感信息的简短偏好。"
+            if personal_context.ONCE.match(note):
+                return None, "这次例外没有记为长期偏好。请在本次安排中指定。"
             return self.save_note(note, "对话"), "已记住 · " + note
         return None, None
 
@@ -143,6 +240,7 @@ class Personal(Continuity, Links):
     def bind_turn(self, eid, topic, work=False, note=None, source="", label=""):
         self.q("INSERT INTO turns VALUES(?,?,?,?,?,?)", eid, topic, int(work), note, source, label)
         self.q("INSERT OR IGNORE INTO excluded_memory VALUES(?)", eid)
+        suggestions.capture(self,eid)
 
     def personal_chat(self, data, key, picked, plan=None):
         topic = data.get("topic")
@@ -170,6 +268,8 @@ class Personal(Continuity, Links):
             return dict(topic=topic)
         finally:
             self.scope.topic = None
+            self.scope.material = None
+            self.scope.alarm = None
 
     def goal_turn(self, data, key, topic, picked):
         from .engine import text
@@ -266,6 +366,20 @@ class Personal(Continuity, Links):
                 d["native"] = True
             if pending and isinstance(d.get("attachment"), dict) and not source:
                 label = d["attachment"].get("name") or ""
+            self.scope.alarm=alarm
+            if (getattr(self,"gateway",None) and d.get("attachment") and not goal.startswith("@")
+                    and not structured and goal and not d.get("reply_to")):
+                if not self.available("local") or "local" in self.get("disabled"):
+                    raise ValueError("该资料仅限本机，请先接入本机模型。没有发送给云端。")
+                selected=d.pop("attachment")
+                if (not isinstance(selected,dict) or set(selected)!={"name","body"} or
+                        not isinstance(selected["body"],str) or not selected["body"].strip() or
+                        len(selected["body"].encode())>32768 or "\x00" in selected["body"] or
+                        re.search(r"[/\\\r\n]",text(selected["name"],160))):
+                    raise ValueError("只接受不超过 32 KB 的 UTF-8 纯文本。")
+                self.scope.material=(selected,source)
+                d["text"]=goal
+                d["model_version"]="local"
             self.chat(d, key)
             e = self.one("SELECT id,ticket FROM inbox WHERE kind='user.message' AND dedup=? ORDER BY id DESC LIMIT 1", key)
             if not e:
@@ -294,9 +408,15 @@ class Personal(Continuity, Links):
             job = text(job, 300)
             if not cadence:
                 raise ValueError("请选择重复频率。")
-        if cadence == "weekdays" and datetime.fromtimestamp(due).weekday()>=5:
-            due = next_date(due, due, cadence)
+        from . import clocks, watch
+        if cadence == "weekdays":
+            due = clocks.weekday_start(due,f.get("timezone"))
         fid = self.follow(kind, title, due, cadence)
+        clocks.register(self,fid,due,f.get("timezone"))
+        if f.get("weather") is not None:
+            if not isinstance(f["weather"],dict):
+                raise ValueError("请确认预报范围。")
+            watch.register_weather(self,fid,f)
         self.q("INSERT INTO appointments VALUES(?,?,?,?)", fid, topic, due, job)
         if f.get("calendar") is not None:
             self.bind_calendar(fid,f["calendar"])
@@ -313,7 +433,10 @@ class Personal(Continuity, Links):
         eid = self.event("user.message", body, "desktop", key, follow=fid)
         self.evaluate(eid, "H3", "按约定时间跟进")
         how = ("每 5 分钟检查"+APPS[f["app"]] if f.get("app") else "只检查接入的来信") if item["kind"]=="watch" else "已安排"
-        if item["kind"]=="watch":
+        if f.get("weather"):
+            w=f["weather"]
+            how=f"每五分钟核验{w['place']}的夜间预报。低于 {w['threshold']}°C 时提醒「{item['title']}」，到 "+label_time(item["due"])+" 截止。"
+        elif item["kind"]=="watch":
             how = ("已开始关注「"+item["title"]+"」。"+how.replace("飞书消息","飞书群消息")+
                    "，到 "+label_time(item["due"])+" 截止。")
             if f.get("app"):
@@ -349,6 +472,13 @@ class Personal(Continuity, Links):
         elif op in ("resume","pause","cancel"):
             status = {"resume":"active","pause":"paused","cancel":"cancelled"}[op]
             if op=="resume":
+                weather=self.one("SELECT * FROM weather_rules WHERE follow=?",fid)
+                if weather:
+                    from .toolbox import connection
+                    if self.one("SELECT 1 FROM tool_switches WHERE name='mcp_read' AND enabled=0"):
+                        raise ValueError("请先启用只读 MCP 工具。")
+                    if (connection(self,"mcp") or {}).get("revision")!=weather["via"]:
+                        raise ValueError("预报来源已变更，请重新确认范围。")
                 sub = self.one("SELECT * FROM subscription WHERE follow=?", fid)
                 if sub:
                     self.connected(sub["app"])

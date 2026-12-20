@@ -161,7 +161,7 @@ const Personal=(()=>{
   }
   function trackForm(id){
     const options=['im','mail'].filter(connected).map(a=>`<option value="${a}">${a==='im'?'飞书群消息':apps[a]} · 每 5 分钟检查</option>`).join('');
-    return ['要我留意什么变化？',`${Desk.tracking(id)}<h3>按关键词留意来信</h3><form id="trackForm">
+    return ['要我留意什么变化？',`${Desk.tracking(id)}${D.operations?.catalog?Controls.weatherLink():''}<h3>按关键词留意来信</h3><form id="trackForm">
       ${id.targets?.length>1?field('要留意哪一件事？',`<select class="p-input" name="target" required>
         ${id.targets.length>1?'<option value="" disabled selected>请按内容选择</option>':''}
         ${id.targets.map(t=>`<option value="${t.event}">${esc(line(t.title,42))}</option>`).join('')}
@@ -202,10 +202,12 @@ const Personal=(()=>{
   }
   function extras(event){
     const {turns,dates}=index(),turn=turns.get(event),p=pending(event),due=dates.get(event)||[];
-    if(!p&&!due.length&&!turn?.note&&!turn?.label)return '';
+    const evidence=(info().evidence||[]).filter(r=>r.event===event);
+    if(!p&&!due.length&&!turn?.note&&!turn?.label&&!evidence.length)return '';
     const files=turn?.label?.split('\n')||[];
     return `<div class="p-extras">${due.map(f=>`<button class="chip" data-follow="${f.id}">${esc(when(f)+' '+f.title)}</button>`).join('')}
-      ${turn?.note?`<button class="chip" data-forget="${turn.note}">撤销记忆</button>`:''}
+      ${turn?.note&&byId("memory",turn.note)?`<button class="chip" data-forget="${turn.note}" data-revision="${esc(byId("memory",turn.note).revision)}">撤销记忆</button>`:''}
+      ${evidence.length?`<details data-handoff="context-${event}"><summary>用到的背景 · ${evidence.length} 项</summary>${evidence.map(r=>r.kind==='note'?jump('data-note="'+r.ref+'"',byId('memory',r.ref)?.body||'偏好已变化',r.destination==='cloud'?'已允许云端使用':'本机使用','查看与修改'):jump('data-jump="'+r.ref+'"',line(byId('inbox',r.ref)?.body||'原始消息',64),r.destination==='cloud'?'本页授权背景':'本机上下文','回看')).join('')}</details>`:''}
       ${files.length?`<details data-handoff="source-${event}"><summary>依据 · ${files.length} 项</summary>${files.map(x=>`<p>${esc(x)}</p>`).join('')}<small>仅显示这条消息使用的资料。</small></details>`:''}
       ${p?`<section class="p-choice"><b>${p.choices.length>1?'采用哪份资料？':'补充核对材料'}</b>
         ${p.choices.map(x=>jump('data-choose="'+x.id+'" data-for="'+event+'"',x.title,[x.owner,x.time?stamp(x.time):''].filter(Boolean).join(' · '),'仅读这一份')).join('')}
@@ -220,7 +222,7 @@ const Personal=(()=>{
   const groupRow=item=>jump(item.group==='已完成'&&item.delivery?'data-delivery="'+item.delivery+'"':anchorAttr(item.anchor),item.file||item.title,item.summary,item.action,
     `<small>${item.dates.length?item.dates.map(f=>esc(when(f)+' '+f.title)).join(' · '):stamp(item.time)}</small>`);
   function conflicts(){
-    return Desk.pending().map(x=>'<section class="desk-decision">'+Desk.decision(x)+'</section>').join('')+info().suggestions.map(s=>`<section class="p-choice"><b>${esc(s.title)}</b>
+    return Controls.proposalRow()+Desk.pending().map(x=>'<section class="desk-decision">'+Desk.decision(x)+'</section>').join('')+info().suggestions.map(s=>`<section class="p-choice"><b>${esc(s.title)}</b>
       <p>${stamp(s.start)} – ${stamp(s.end).split(' ').pop()} 还有空。需要在开始时提醒你吗？</p>
       <details><summary>为什么提醒我</summary><p>${esc(s.reason)} 依据飞书日历及你的偏好。只设本地提醒，不写日历。</p></details>
       <div class="actions">${[['remind','设本地提醒'],['later','稍后提醒'],['dismiss','这次不用']].map(([key,title])=>`<button class="btn" data-attend="${key}" data-signature="${s.signature}">${title}</button>`).join('')}</div></section>`).join('');
@@ -313,6 +315,8 @@ const Personal=(()=>{
     return page('我的','',`<div class="p-profile">${avatar(54,true)}<b>${esc(D.settings.name)}</b><button class="btn sm" data-open="persona">定制</button></div>
     <section class="p-group">${jump('data-nav="apps"','连接的应用','飞书、通用邮件和日历','管理')}
     ${jump('data-nav="memory"','记忆与偏好','已记住的事、指令与学习规则','管理')}
+    ${D.operations?.catalog?jump('data-open="tools"','工具与技能','本机文件、预览、网页、MCP 和独立核对','管理'):''}
+    ${D.channels?jump('data-open="privateChannels"','本人私聊','指定接收提醒的账号，管理手机交办','配对'):''}
     ${jump('data-nav="team"','可用的 Agent','成员、接入与调用权限','管理')}
     ${D.operations?.model?jump('data-open="model"','模型与数据',D.operations.model.model+' · 费用与云端范围','设置'):''}
     ${jump('data-open="privacy"','通知与隐私','安静时段、主动提醒、活动记录与诊断','设置')}</section>
@@ -323,6 +327,8 @@ const Personal=(()=>{
       const c=appInfo(a);
       return jump('data-connect="'+a+'"',apps[a],c?c.label+' · '+(c.error||(c.synced?'上次读取 '+stamp(c.synced):'按需只读')):purpose[a],c?'管理':'连接');
     }).join('')+jump('data-generic="imap"','通用邮件','IMAP · 仅接收新来信','配置')+jump('data-generic="calendar"','通用日历','iCalendar · 只读订阅','配置')+
+    (D.operations?.catalog?jump('data-open="tools"','本机文件和外部工具','查看各工具的读取与写入范围','管理'):'')+
+    (D.channels?jump('data-open="privateChannels"','本人私聊','飞书、Telegram 与微信 iLink','管理'):'')+
     '<button class="text-link" data-open="sources">其他事件来源</button>');
   }
   const cadence={daily:'每天',weekdays:'工作日',weekly:'每周','2h':'每两小时'};
@@ -333,6 +339,7 @@ const Personal=(()=>{
     const recent=rel?.last_result;
     return `<p class="note">${cadence[f.cadence]||calType(f)} · ${f.kind==='watch'?'截止':'下次'} ${esc(when(f))}</p>
     ${sub?`<p>${apps[sub.app]} · 每 5 分钟 · ${esc(sub.error||(sub.last?'上次成功 '+stamp(sub.last):'等待首次检查'))}</p>`:''}
+    ${Controls.coverage(f)}${Controls.route(f)}
     ${rel?.event?`<button class="text-link" ${anchorAttr("turn-"+rel.event)}>查看原话</button>`:''}
     ${latest?`<p>上次 · ${stamp(latest.created)} · ${esc(line(prev?.body||'没有新内容',140))}</p>`:''}
     ${recent?`<button class="text-link" ${anchorAttr("turn-"+recent)}>查看上次结果</button>`:''}
@@ -355,6 +362,7 @@ const Personal=(()=>{
     if(kind==='privacy')return ['通知与隐私',`<div class="qrow">安静时段 22:00 – 08:00<button role="switch" class="switch space" data-quiet aria-label="安静时段" aria-checked="${D.settings.quiet}"></button></div>
       ${jump('data-open="prefs"','主动提醒上限','每天最多 '+D.settings.limit+' 条','调整')}
       <div class="qrow">关联近期消息并从来信反馈中学习<button role="switch" class="switch space" data-learning aria-label="允许学习" aria-checked="${info().learning}"></button></div>
+      ${Controls.privacy()}
       ${jump('data-nav="inbox"','活动记录','来信与已处理的通知','查看')}${jump('data-nav="ideas"','学习建议','由你确认后才采用','查看')}
       <button data-kernel class="btn">诊断</button>`];
     if(kind==='follow')return [byId('follows',id).title,follow(byId('follows',id))];
@@ -416,7 +424,7 @@ const Personal=(()=>{
     else if('track' in d)openSheet('track',{watch:{title:'',due:Math.floor(Date.now()/1000)+172800}});
     else if(d.attend)act('attention',{op:d.attend,signature:d.signature});
     else if('learning' in d)act('settings',{learning:!info().learning});
-    else if(d.forget)act('forget',{id:+d.forget},()=>{closeSheet();toast('已忘记。原始聊天仍保留。')});
+    else if(d.forget)act('forget',{id:+d.forget,revision:d.revision},()=>{closeSheet();toast('已忘记。原始聊天仍保留。')});
     else if(d.drop)act('drop-material',{event:+d.drop},()=>toast('已停止等待资料'));
     else if(d.existing)supply(+d.existing,{});
     else if(d.choose)supply(+d.for,{resources:[d.choose]});

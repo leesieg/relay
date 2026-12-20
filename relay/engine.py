@@ -10,7 +10,7 @@ from pathlib import Path
 
 from . import actions, adapters, dsh, mori
 from .conversation import conversation
-from . import timeline
+from . import timeline, context as personal_context, journal, watch, clocks, suggestions, channels
 from .personal import Personal, next_date
 
 BASE = {"task.cancelled":70, "access.closed":0, "access.opened":0, "user.message": 100, "user.answer": 100, "task.question": 85, "task.failed": 70,
@@ -18,7 +18,7 @@ BASE = {"task.cancelled":70, "access.closed":0, "access.opened":0, "user.message
         "calendar.change": 55, "mail.in": 40, "im.in": 40, "feed.item": 10}
 EXTERNAL = {"calendar.change", "mail.in", "im.in", "feed.item"}
 DEFAULTS = {"name": "Mori", "handle": "@mori", "theme": "ink", "quiet": True, "limit": 5,
-            "learning": True, "instructions": "", "disabled": []}
+            "learning": True, "instructions": "", "disabled": [], "urgent_calendar": False, "suggest_preferences": False}
 NEEDS = ("approval", "blocked", "failed")
 
 
@@ -109,10 +109,19 @@ class Engine(Personal):
         self.home = Path(home)
         self.home.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.dsh = dsh.Config(self.home)
+        if not in_memory and (self.home/"RESTORED-READ-ONLY").exists():
+            raise ValueError("核对副本不允许运行调度器。")
         self.db = sqlite3.connect(":memory:" if in_memory else str(self.home / "relay.sqlite3"), check_same_thread=False)
+        from .admin import ensure_version, SCHEMA
+        try:
+            ensure_version(self.db)
+        except ValueError:
+            self.db.close()
+            raise
         self.db.row_factory = sqlite3.Row
         self.db.executescript(Path(__file__).with_name("schema.sql").read_text())
         with self.tx():
+            self.q(f"PRAGMA user_version={SCHEMA}")
             self.fts = bool(self.q("SELECT sqlite_compileoption_used('ENABLE_FTS5')").fetchone()[0])
             if self.fts and not self.one("SELECT name FROM sqlite_master WHERE name='memory_search'"):
                 self.q("CREATE VIRTUAL TABLE memory_search USING fts5(ref UNINDEXED, body UNINDEXED, terms)")
@@ -129,10 +138,13 @@ class Engine(Personal):
                     ("digest", "每日简报", next_day(self.now, 8), "daily"),
                 ):
                     self.follow(kind, title, due, cadence)
+            self.q("UPDATE child_checks SET state='interrupted',updated=? WHERE state IN ('queued','running')",self.now)
+            channels.recover(self,restart=True)
+            journal.recover(self)
             for t in self.rows("""SELECT t.id FROM tickets t JOIN pi_tickets p ON p.ticket=t.id
                                   WHERE t.stage IN ('queued','approval','working')"""):
                 self.close_questions(t["id"])
-                self.finish(t["id"], "服务已重启，原任务的执行上下文已失效。请核对已执行的操作后重新提问，未自动重试。", False)
+                self.finish(t["id"], "服务已重启，原任务的执行上下文已失效。请核对已执行的操作后重新提问，未自动重试。"+journal.partial(self,t["id"]), False)
             self.refresh_reviews()
             # A process may have died after dispatch but before recording its result.
             # Never replay a possibly billable assignment without fresh consent.
@@ -170,18 +182,41 @@ class Engine(Personal):
             self.q("INSERT INTO memory_search VALUES(?,?,?)",ref,body," ".join(terms(body)))
 
     def recall(self, query):
+        facts=personal_context.notes(self,query)
+        if facts:
+            return [dict(ref="note:"+str(r["id"]),body=r["body"]) for r in facts]
         keywords=list(dict.fromkeys(terms(query)))[:32]
         if self.fts and keywords:
             expression=" OR ".join('"'+k+'"' for k in keywords)
-            return self.rows("SELECT ref,body FROM memory_search WHERE memory_search MATCH ? ORDER BY rank LIMIT 5",expression)
-        return self.rows("SELECT 'note:'||id ref, body FROM memory WHERE instr(lower(body),lower(?))>0 ORDER BY id DESC LIMIT 5",query)
+            return self.rows("SELECT ref,body FROM memory_search WHERE memory_search MATCH ? AND ref LIKE 'chat:%' ORDER BY rank LIMIT 5",expression)
+        return self.rows("SELECT 'chat:'||first_event ref, summary body FROM chunks WHERE instr(lower(summary),lower(?))>0 ORDER BY last_event DESC LIMIT 5",query)
 
-    def save_note(self, body, source, mid=None):
+    def active_notes(self):
+        return self.rows("""SELECT m.*,v.revision,v.expires FROM memory m JOIN memory_versions v
+            ON v.note=m.id AND v.retired IS NULL
+            WHERE v.expires IS NULL OR v.expires>? ORDER BY m.id""",self.now)
+
+    def check_note(self,d):
+        if d.get("id") is None:
+            return
+        current=self.one("""SELECT revision FROM memory_versions WHERE note=? AND retired IS NULL
+                            AND (expires IS NULL OR expires>?)""",d.get("id"),self.now)
+        if not current or d.get("revision",current["revision"])!=current["revision"]:
+            raise ValueError("偏好已到期或被修改，请重新查看后再决定。")
+
+    def save_note(self, body, source, mid=None, *, expires=None):
+        if expires is not None and (type(expires) is not int or not self.now<expires<=self.now+366*86400):
+            raise ValueError("有效期必须在未来一年内。")
         if mid is not None:
+            if type(mid) is not int:
+                raise ValueError("记忆编号无效。")
+            personal_context.retire(self,mid)
             if not self.q("UPDATE memory SET body=?,created=? WHERE id=?",body,self.now,mid).rowcount:
                 raise ValueError("记忆不存在。")
         else:
-            mid=self.q("INSERT INTO memory(body,created,source) VALUES(?,?,?)",body,self.now,source).lastrowid
+            mid=self.q("""INSERT INTO memory(id,body,created,source)
+                SELECT coalesce(max(note),0)+1,?,?,? FROM memory_versions""",body,self.now,source).lastrowid
+        personal_context.revision(self,mid,expires)
         self.index("note:"+str(mid),body)
         return mid
 
@@ -209,7 +244,7 @@ class Engine(Personal):
         if active and not must and intent == "send":
             # A new assignment can legitimately return the same answer. Only
             # repeated alerts share a notification, never distinct attempts.
-            if purpose == "alert" and not self.one("SELECT 1 FROM inbox WHERE id=? AND kind='watch.hit'",eid) and self.one("""SELECT o.id FROM outbox o JOIN inbox i ON i.id=o.event
+            if purpose == "alert" and not self.one("SELECT 1 FROM inbox WHERE id=? AND (kind='watch.hit' OR source='mori.calendar')",eid) and self.one("""SELECT o.id FROM outbox o JOIN inbox i ON i.id=o.event
                 WHERE o.body=? AND o.published IS NOT NULL AND i.thread=(SELECT thread FROM inbox WHERE id=?)""", body, eid):
                 intent, reason = "silent", "同一线索已告知相同内容"
             elif self.get("quiet") and datetime.fromtimestamp(now).hour not in range(8, 22):
@@ -223,6 +258,8 @@ class Engine(Personal):
                      now, now if intent == "send" else None).lastrowid
         outcome = {"send": "需要你" if purpose == "question" else "告诉了你", "silent": "没说", "digest": "进简报"}[intent]
         self.q("UPDATE inbox SET outcome=?,reason=?,status='done' WHERE id=?", outcome, reason, eid)
+        if intent=="send" and (purpose=="alert" or ticket and purpose in ("question","result")):
+            channels.published(self,oid,eid,ticket,purpose)
         return oid
 
     def used(self, since):
@@ -244,7 +281,7 @@ class Engine(Personal):
         if due is not None and (type(due) is not int or not 0 < due < 4102444800):
             raise ValueError("due 应为 Unix 秒。")
         eid = self.event(kind, body, src, key, thread, due=due)
-        watches = [f for f in self.rows("SELECT * FROM follows WHERE kind='watch' AND status='active' AND due>? AND NOT EXISTS (SELECT 1 FROM subscription WHERE follow=follows.id)", self.now)
+        watches = [f for f in self.rows("SELECT * FROM follows WHERE kind='watch' AND status='active' AND due>? AND NOT EXISTS (SELECT 1 FROM subscription WHERE follow=follows.id) AND NOT EXISTS (SELECT 1 FROM weather_rules WHERE follow=follows.id)", self.now)
                    if f["title"].casefold() in body.casefold()]
         if watches:
             self.q("UPDATE inbox SET status='done',outcome='自动处理',reason='命中已登记的关注项' WHERE id=?", eid)
@@ -308,8 +345,8 @@ class Engine(Personal):
 
     def prompt(self, task, context="", private=False):
         recalled=[] if getattr(self.scope,"topic",None) and not private else self.recall(task)
-        if not recalled and private:
-            recalled=self.rows("SELECT 'note:'||id ref,body FROM memory ORDER BY id DESC LIMIT 3")
+        if private and (not self.get("learning") or self.separate(getattr(self.scope, "topic", None))):
+            recalled=[]
         memo = "\n".join(f"[{r['ref']}] "+r["body"][:700] for r in recalled)
         return ("你是 Relay 的文本成员。交付可供用户使用的正文，不执行外部动作，不承诺未来提醒。"
                 "\n用户指令：\n" + self.get("instructions")[:2000] + "\n相关上下文：\n" + context[:6000] + "\n本机检索片段：\n"+memo[:3000] +
@@ -608,6 +645,7 @@ class Engine(Personal):
                        f"finish:{tid}:{t['attempt']}", f"T-{tid}", tid)
         self.emit(e, "result" if success else "question", result, "silent" if t["parent"] and success else "send",
                   "交给主任务汇总" if t["parent"] and success else "用户托付的任务回报", active=success and t["agent"] not in ("local","freefall") and t["horizon"]!="H1", must=not success, ticket=tid)
+        journal.publish(self,tid,e)
         if success:
             self.collect(t["parent"],e)
         inputs = self.rows("SELECT * FROM inputs WHERE ticket=? AND applied=0 ORDER BY event", tid)
@@ -662,6 +700,7 @@ class Engine(Personal):
     def dream(self):
         if not self.get("learning"):
             return 0
+        suggestions.dream(self)
         last = self.one("SELECT coalesce(max(last_event),0) n FROM chunks")["n"]
         group = []
         def save_chunk():
@@ -692,15 +731,25 @@ class Engine(Personal):
         self.q("UPDATE inbox SET learned=1 WHERE learned=0 AND feedback!=''")
         return len(rows)
 
+    def expire_notes(self):
+        for row in self.rows("SELECT note FROM memory_versions WHERE retired IS NULL AND expires<=?",self.now):
+            self.clear_memory(row["note"])
+
     def tick(self):
         with self.tx():
             self.expire_watches()
+            watch.expire(self)
+            channels.recover(self)
+            self.expire_notes()
             for t in self.rows("SELECT * FROM tickets WHERE horizon='H1' AND stage IN ('working','queued') AND created<=?", self.now-15):
                 self.q("UPDATE tickets SET horizon='H2' WHERE id=?", t["id"])
                 e = self.event("task.progress", "短程预算已用完，原调用继续在后台运行", "team", f"promote:{t['id']}", f"T-{t['id']}", t["id"])
                 self.evaluate(e, "H2", "转交原调用及交接包，没有重复派单")
                 self.emit(e, "ack", "已转后台，可继续提问。", "silent", "沿用原调用", ticket=t["id"])
-            for f in self.rows("SELECT * FROM follows WHERE status='active' AND due<=? ORDER BY due,id", self.now):
+            clocks.retry(self)
+            for f in self.rows("""SELECT * FROM follows WHERE status='active' AND due<=?
+                              AND NOT EXISTS(SELECT 1 FROM timer_issues i WHERE i.follow=follows.id)
+                              ORDER BY due,id""", self.now):
                 k, fid = f["kind"], f["id"]
                 # Drain real input before creating the maintenance event itself.
                 if k in ("sweep", "digest"):
@@ -708,13 +757,19 @@ class Engine(Personal):
                         self.drain_thread(row["thread"])
                 e = self.event("timer.fire", f["title"], "timer", f"{fid}:{f['due']}", f"F-{fid}", follow=fid)
                 link = self.one("SELECT * FROM appointments WHERE follow=?",fid)
+                clock=clocks.fired(self,f,e) if k=="reminder" else None
                 if k == "digest":
                     self.calendar_guards()
                     parts = self.rows("""SELECT o.* FROM outbox o JOIN inbox i ON i.id=o.event
                         LEFT JOIN subscription s ON s.follow=i.follow
+                        LEFT JOIN watch_coverage c ON c.follow=i.follow
+                        LEFT JOIN weather_rules w ON w.follow=i.follow
+                        LEFT JOIN attention_windows a ON a.notice=o.id
                         WHERE o.exit='digest' AND o.digest IS NULL
                         AND (i.kind<>'watch.hit' OR s.follow IS NULL OR (s.error='' AND s.last>=?))
-                        ORDER BY o.id""", self.now-600)
+                        AND (i.source<>'mori.weather' OR (c.gap IS NULL AND c.covered_to BETWEEN ? AND ?
+                            AND a.handled IS NULL AND a.deadline>? AND a.version=w.revision))
+                        ORDER BY o.id""",self.now-600,self.now-600,self.now,self.now)
                     if parts and (not self.get("quiet") or datetime.fromtimestamp(self.now).hour in range(8, 22)):
                         msg = "本次简报\n\n" + "\n\n".join(p["body"] for p in parts)
                         oid = self.emit(e, "result", msg)
@@ -731,7 +786,11 @@ class Engine(Personal):
                     why = f"处理了 {self.dream()} 组反馈" if k == "dream" else "关注已到期" if k == "watch" else "已整理积压事件"
                     self.emit(e, "ack", f["title"], "silent", why)
                 if f["cadence"]:
-                    due = self.now + 7200 if f["cadence"] == "2h" else next_date(max(self.now,link["anchor"]) if link else self.now, link["anchor"] if link else f["due"], f["cadence"])
+                    anchor=link["anchor"] if link else f["due"]
+                    if clock:
+                        clocks.advance(self,f,clock,anchor,self.now)
+                        continue
+                    due = self.now+7200 if f["cadence"]=="2h" else next_date(max(self.now,anchor),anchor,f["cadence"])
                     if link:
                         self.q("UPDATE appointments SET anchor=? WHERE follow=?",due,fid)
                     self.q("UPDATE follows SET due=? WHERE id=?", due, fid)
@@ -752,6 +811,11 @@ class Engine(Personal):
     def command(self, action, d):
         key = text(d.get("request_id"), 160)
         fingerprint = hashlib.sha256((action + json.dumps(d, sort_keys=True)).encode()).hexdigest()
+        if action=="chat" and "origin" in d:
+            raise ValueError("手机交办只接受已配对渠道。")
+        if action in ("chat","decision"):
+            with self.tx():
+                self.expire_notes()
         unified = action=="chat" and "mori" in d
         if unified:
             with self.lock:
@@ -793,9 +857,23 @@ class Engine(Personal):
                     self.q("INSERT INTO requests VALUES(?,?)", key, fingerprint)
                 return timeline.receipt(self,key,result) if unified else result
             self.q("INSERT INTO requests VALUES(?,?)", key, fingerprint)
-            if action == "attention":
+            if action == "channel":
+                channels.configure(self,d)
+            elif action == "suggestion":
+                suggestions.decide(self,d)
+            elif action == "tools":
+                from . import toolbox
+                toolbox.configure(self,d)
+            elif action == "skill":
+                from . import skills
+                if d.get("op")=="cancel":
+                    skills.cancel(self,d.get("id"))
+                else:
+                    skills.configure(self,d)
+            elif action == "attention":
                 self.attend(d)
             elif action == "forget":
+                self.check_note(d)
                 self.clear_memory(d.get("id"))
             elif action == "drop-material":
                 topic = timeline.pending_topic(self,d["event"]) if "event" in d else d.get("topic")
@@ -804,17 +882,20 @@ class Engine(Personal):
             elif action == "decision":
                 self.decide(d.get("id"), d.get("choice"), key, d.get("review"))
             elif action == "settings":
-                for k in ("name", "handle", "theme", "quiet", "limit", "instructions", "learning"):
+                for k in ("name", "handle", "theme", "quiet", "limit", "instructions", "learning", "urgent_calendar", "suggest_preferences"):
                     if k not in d:
                         continue
                     v = d[k]
-                    valid = {"learning":lambda: type(v) is bool, "name": lambda: text(v, 16), "handle": lambda: bool(re.fullmatch(r"@[\w-]{1,24}", v)),
+                    valid = {"learning":lambda: type(v) is bool, "urgent_calendar":lambda: type(v) is bool,
+                             "suggest_preferences":lambda: type(v) is bool, "name": lambda: text(v, 16), "handle": lambda: bool(re.fullmatch(r"@[\w-]{1,24}", v)),
                              "theme": lambda: v in ("ink", "amber", "moss", "cobalt", "clay"),
                              "quiet": lambda: type(v) is bool, "limit": lambda: type(v) is int and 0 <= v <= 30,
                              "instructions": lambda: isinstance(v, str) and len(v) <= 2000}
                     if not valid[k]():
                         raise ValueError("设置值无效。")
                     self.set(k, v)
+                    if k in ("suggest_preferences","learning") and not v:
+                        suggestions.revoke(self)
             elif action == "agent":
                 a = d.get("agent")
                 if a not in self.members or type(d.get("enabled")) is not bool:
@@ -847,8 +928,9 @@ class Engine(Personal):
                     raise ValueError("规则模式无效。")
                 self.q("UPDATE policies SET mode=? WHERE id=?", d["mode"], d.get("id"))
             elif action == "memory":
+                self.check_note(d)
                 body = text(d.get("body"))
-                self.save_note(body,"手动记录",d.get("id"))
+                self.save_note(body,"手动记录",d.get("id"),expires=d.get("expires"))
             else:
                 raise ValueError("不支持的操作。")
 
@@ -888,7 +970,7 @@ class Engine(Personal):
     def recent_dialogue(self, before):
         if getattr(self.scope, "topic", None):
             return self.topic_context()
-        recent = self.rows("""SELECT id,body FROM inbox WHERE kind='user.message' AND id<? AND created>=?
+        recent = self.rows("""SELECT id,body FROM inbox WHERE kind='user.message' AND source='desktop' AND id<? AND created>=?
                             AND NOT EXISTS (SELECT 1 FROM tickets t WHERE t.id=inbox.ticket AND t.agent='freefall')
                             ORDER BY id DESC LIMIT 3""", before, self.now-1800)
         recent = [r for r in recent if self.in_topic(r["id"])]
@@ -908,8 +990,9 @@ class Engine(Personal):
 
     def state(self):
         with self.tx():
-            return {**self.conversation_state(), "personal":self.personal_state(),
-                    **{k: self.rows(f"SELECT * FROM {k} ORDER BY id") for k in ("memory", "policies", "ideas")},
+            return {**self.conversation_state(), "personal":self.personal_state(), "channels":channels.state(self),
+                    "memory":self.active_notes(),
+                    **{k:self.rows(f"SELECT * FROM {k} ORDER BY id") for k in ("policies","ideas")},
                     "evals": self.rows("SELECT * FROM evals ORDER BY event"), "chunks": self.rows("SELECT * FROM chunks ORDER BY last_event"),
                     "refs": self.rows("SELECT * FROM outbox_refs"),
                     "attachments": self.rows("SELECT event,name FROM attachments"),

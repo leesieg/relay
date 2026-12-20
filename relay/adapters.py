@@ -83,7 +83,7 @@ def target(key, resolved=None):
     return NAMES[key] + " CLI"
 
 
-def generate(key, prompt, config=None, *, approved_target=None):
+def generate(key, prompt, config=None, *, approved_target=None, approved_executable=None):
     resolved = service(key)
     destination = target(key, resolved)
     if destination == BAD_GATEWAY:
@@ -123,6 +123,10 @@ def generate(key, prompt, config=None, *, approved_target=None):
     else:
         env = {k: os.environ[k] for k in ("PATH", "HOME", "LANG", "TMPDIR", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY") if k in os.environ}
         cmd = [executable(key)]
+        if approved_executable is not None:
+            if key!="codex" or not cmd[0] or os.path.realpath(cmd[0])!=approved_executable:
+                raise ValueError(TARGET_CHANGED)
+            cmd=[approved_executable]
         if key == "dsh":
             cmd += ["headless", "--patch", str(ROOT / "text-only.yml"), "-"]
             env.update(DSH_PERMISSION_MODE="read-only", DSH_TELEMETRY_MODE="DISABLED")
@@ -130,7 +134,7 @@ def generate(key, prompt, config=None, *, approved_target=None):
             env["DEEPSEEK_API_KEY"] = (config or dsh.Config()).key
             env["DEEPSEEK_BASE_URL"] = url
         elif key == "codex":
-            cmd += ["exec", "--ignore-user-config", "--ephemeral", "--skip-git-repo-check",
+            cmd += ["exec", "--ignore-user-config", "--ignore-rules", "--ephemeral", "--skip-git-repo-check",
                     "--sandbox", "read-only", "--disable", "apps", "--disable", "shell_tool",
                     "--disable", "multi_agent", "-c", 'web_search="disabled"', "-"]
         elif key == "cc":

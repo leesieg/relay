@@ -5,6 +5,7 @@ import hmac
 import http.client
 import json
 import secrets
+import select
 import threading
 import time
 from contextlib import contextmanager
@@ -13,6 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Optional
 
 from . import dsh, mori
+from .budget import NoCapacity
 
 
 @dataclass(frozen=True)
@@ -33,9 +35,41 @@ MAX_STEPS = 48
 LOCAL = "Qwen3-VL-2B"
 
 
+_turn=threading.local()
+
+
+@contextmanager
+def turn_transport():
+    """Keep a clean HTTPS socket only between adjacent calls in one Pi invocation."""
+    prior=getattr(_turn,"sockets",None)
+    current=_turn.sockets={}
+    try:
+        yield
+    finally:
+        _turn.sockets=prior
+        for conn,_ in current.values():
+            conn.close()
+
+
+def transport(provider):
+    pool=getattr(_turn,"sockets",None)
+    if pool is not None and provider in pool:
+        conn,last=pool.pop(provider)
+        # Never probe with a billable POST. Discard stale and remotely closed connections.
+        try:
+            if (time.monotonic()-last<3 and conn.sock is not None and
+                    not conn.sock.pending() and not select.select([conn.sock],[],[],0)[0]):
+                return conn
+        except (OSError,ValueError):
+            pass
+        conn.close()
+    return http.client.HTTPSConnection(provider.host,timeout=32)
+
+
 def post(provider, key, payload):
     # Fixed HTTPS origins, system trust, no proxy, redirects or retries.
-    conn = http.client.HTTPSConnection(provider.host, timeout=32)
+    conn=transport(provider)
+    retained=False
     try:
         conn.request("POST", provider.path, payload, headers={
             "Content-Type":"application/json", "Authorization":"Bearer "+key})
@@ -45,10 +79,16 @@ def post(provider, key, payload):
                    404:"模型不可用",429:"达到频率或额度限制"}.get(response.status,"服务未能完成请求")
             raise ValueError(f"云模型 HTTP {response.status}，{why}。未自动重试。")
         raw = response.read(MAX_RESPONSE+1)
+        pool=getattr(_turn,"sockets",None)
+        if (pool is not None and len(raw)<=MAX_RESPONSE and not response.will_close
+                and response.isclosed() and conn.sock is not None):
+            pool[provider]=(conn,time.monotonic())
+            retained=True
     except (OSError,http.client.HTTPException):
         raise ValueError("连接云模型失败或超时。请检查网络，未自动切换模型。") from None
     finally:
-        conn.close()
+        if not retained:
+            conn.close()
     if len(raw)>MAX_RESPONSE:
         raise ValueError("云模型回复过长。")
     try:
@@ -68,7 +108,8 @@ def turn_messages(messages, visual):
                 "只可调用本步工具列表内的函数，若用户要求均已完成，直接结束。")
         if msg["role"]=="tool" and msg["name"] not in ("calculate","delegate_agent"):
             original = json.loads(msg["content"])
-            result = original.get("result") if visual else (
+            desktop = msg["name"] in ("use_calculator","inspect_calculator","guide","edit_document","read_document")
+            result = original.get("result") if visual and desktop else (
                 "已核验成功。如本轮仍需写入，可用 source=result 引用本机结果，无需读取或推算。"
                 if original["ok"] else "未完成，该操作不可重试。")
             msg = dict(msg,content=json.dumps({"ok":original["ok"],"result":result},ensure_ascii=False))
@@ -118,6 +159,10 @@ class Access:
     charged: int = 0
     requests: int = 0
     ceiling: Optional[int] = None
+    budget: object = field(default=None,repr=False)
+    charges: object = field(default_factory=threading.local,repr=False)
+    background: tuple = field(default_factory=tuple,repr=False)
+    backup_target: Optional[str] = field(default=None,repr=False)
 
     def close(self):
         with self.lock:
@@ -133,7 +178,11 @@ class Access:
                 raise ValueError("云端授权已结束。")
             ceiling = min(self.provider.limit,self.ceiling) if self.ceiling is not None else self.provider.limit
             if self.requests>=MAX_STEPS or self.charged+hold>ceiling:
-                raise ValueError("本页云端调用达到预算上限，未继续请求。")
+                raise NoCapacity("本页云端调用达到预算上限，未继续请求。")
+            if self.budget is not None:
+                if self.provider != PROVIDERS["deepseek"]:
+                    raise ValueError("此计费范围仅允许 DeepSeek。")
+                self.charges.ref = self.budget.reserve(hold)
             self.charged += hold
             self.requests += 1
             key = self.key
@@ -145,6 +194,8 @@ class Access:
         if any(type(v) is not int or v<0 for v in (inp,out)) or not inp:
             raise TypeError
         cost = inp*2+out*8
+        if self.budget is not None:
+            self.budget.settle(self.charges.ref,inp,out)
         with self.lock:
             self.charged += cost-hold
             meter["input"] += inp
@@ -178,11 +229,12 @@ class Access:
         check()
         key = self.reserve(hold, meter, images)
         data = post(p,key,raw)
-        check()
         try:
             usage = data["usage"]
             inp,out = usage["prompt_tokens"],usage["completion_tokens"]
+            # A cancelled task cannot use the answer, but verified charges still count.
             self.settle(hold, meter, inp, out)
+            check()
             choice = data["choices"][0]
             msg = choice["message"]
             if not isinstance(msg,dict) or msg.get("role")!="assistant":
@@ -270,7 +322,8 @@ def meter(access):
 
 
 class Gateway:
-    def __init__(self, saved_home=None, *, ceiling=None, prefer_deepseek=False):
+    def __init__(self, saved_home=None, *, ceiling=None, prefer_deepseek=False, budget=None):
+        self.budget = budget
         self.prefer_deepseek = prefer_deepseek
         self.saved_home = saved_home
         self.ceiling = ceiling
@@ -290,6 +343,8 @@ class Gateway:
         return dict(version=grant.version if grant else "local", saved=saved,
                     primary=PROVIDERS["deepseek"].model if self.prefer_deepseek and saved else LOCAL,
                     model=grant.provider.model if grant else LOCAL,
+                    background=[dict(kind=k,ref=i,revision=v) for k,i,v in grant.background] if grant else [],
+                    fallback=bool(grant and grant.backup_target),
                     visual=bool(grant and grant.visual), requests=grant.requests if grant else 0,
                     estimate=grant.charged if grant else 0,
                     currency=grant.provider.currency if grant else None)
@@ -318,7 +373,7 @@ class Gateway:
                     raise ValueError("请填写该服务商的有效 API Key。") from None
             else:
                 raise ValueError("凭据来源与模型供应商不匹配。")
-            new = Access(page,PROVIDERS[provider],data["visual"],key,time.monotonic()+idle,ceiling=self.ceiling)
+            new = Access(page,PROVIDERS[provider],data["visual"],key,time.monotonic()+idle,ceiling=self.ceiling,budget=self.budget)
         if old:
             old.close()
             self.access.pop(page,None)

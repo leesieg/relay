@@ -304,6 +304,54 @@ class PersonalTests(unittest.TestCase):
             self.command("decision",id=st["tickets"][0]["id"],choice="reject",review=st["conversation"][0]["replies"][0]["event"])
             self.assertIsNone(self.e.claim())
 
+    def test_reminder_first_and_quoted_examples_are_not_swallowed(self):
+        for line in ("明早九点提醒我复核。现在核对报价", "明天上午9点提醒我复核，另外算一下车费"):
+            goal,alarm=instruction(line,self.now)
+            self.assertEqual(goal,("现在核对报价" if "报价" in line else "另外算一下车费"))
+            self.assertEqual(alarm["title"],"复核")
+            self.assertEqual(datetime.fromtimestamp(alarm["due"]),datetime(2026,12,19,9))
+        goal,alarm=instruction("请帮我明早九点提醒我带上「清单。复印件」。",self.now)
+        self.assertFalse(goal)
+        self.assertEqual(alarm["title"],"带上「清单。复印件」")
+        for phrase in ("把「明天8点提醒我早读」存入文本", "他说明天五点提醒我回家", "不用明早八点提醒我了",
+                       "比如 10分钟后提醒我休息", "别明天9点提醒我了", "解释这句 `30分钟后提醒我关门`"):
+            self.assertEqual(instruction(phrase,self.now),(phrase,None))
+        with self.assertRaises(ValueError):
+            instruction("明天九点提醒我写作，晚上8点提醒我读书",self.now)
+
+    def test_reminder_clock_preserves_calendar_and_title(self):
+        now=int(datetime(2026,12,18,7,30).timestamp())
+        for line,expected in (
+                ("明早 9:00 提醒我带证件",datetime(2026,12,19,9)),
+                ("明天上午九点十五分提醒我带证件",datetime(2026,12,19,9,15)),
+                ("明晚7：05提醒我带证件",datetime(2026,12,19,19,5)),
+                ("周六 下午 3:15 提醒我带证件",datetime(2026,12,19,15,15)),
+                ("12月25日9:00提醒我带证件",datetime(2026,12,25,9)),
+                ("2027-01-02 08:45 提醒我带证件",datetime(2027,1,2,8,45)),
+                ("2027年1月2号 早上八点零五分提醒我带证件",datetime(2027,1,2,8,5))):
+            with self.subTest(line=line):
+                goal,alarm=instruction(line,now)
+                self.assertEqual(goal,"")
+                self.assertEqual(alarm["title"],"带证件")
+                self.assertEqual(datetime.fromtimestamp(alarm["due"]),expected)
+        self.chat("明早 8:00 提醒我不要忘了钥匙")
+        alarm=self.e.state()["follows"][-1]
+        self.assertEqual(alarm["title"],"不要忘了钥匙")
+        self.assertEqual(datetime.fromtimestamp(alarm["due"]),datetime(2026,12,19,8))
+        self.assertIsNone(self.e.claim())
+
+    def test_unconfirmed_timing_never_becomes_an_alarm(self):
+        from relay.toolbox import reminder_witnesses
+        for s in ("别在明天9点提醒我开会","禁止明早9:00提醒我出门","我上周让你明天9点提醒我出门了吗？",
+                  "她说明午 12:30 提醒我拿快递","请翻译「明早 7 点提醒我带钥匙"):
+            self.assertEqual(instruction(s,self.now),(s,None))
+            self.assertFalse(reminder_witnesses(s))
+        for s in ("明早25:10提醒我回去","明天九点六十分提醒我处理",
+                  "12月32日8点提醒我处理","大后天9:20提醒我带钥匙","明天早上18:00提醒我回家"):
+            with self.subTest(s=s),self.assertRaises(ValueError):
+                self.chat(s)
+        self.assertFalse([f for f in self.e.state()["follows"] if f["kind"]=="reminder"])
+
     def test_provider_shapes_and_missing_mailbox(self):
         with patch("relay.feishu.run") as run:
             run.return_value={"data":{"res_units":[dict(title_highlighted="<em>上线</em>",result_meta=dict(token="doc1", update_time=123))]}}

@@ -49,6 +49,7 @@ function replyBinding(){
   return replyTo?`续办：${shortTitle(chatIndex().tickets.get(replyTo)?.title||'这项任务')}`:'';
 }
 function reviewHTML(t,event,attachment,receipt){
+  if(D.operations?.decisions?.[t.id])return Controls.approval(t,event,receipt);
   const delegate=D.operations?.delegations?.[t.id];
   if(delegate && t.agent==='dsh'){
     const approval=delegate.mine?`<button class="btn pri" data-decide="approve" data-id="${t.id}" data-review="${event}">同意本次</button>`:'请回到原页面确认';
@@ -196,6 +197,7 @@ function modelUsage(usage){
   if(!usage)return '<p class="note">Mori · 本机模型</p>';
   const seconds=ms=>(ms/1000).toFixed(1)+' 秒';
   const timing=['模型与工具共 '+seconds(usage.elapsedMs)];
+  if(usage.fallback)timing.unshift('本次云端未发出，按授权由本机接手');
   if(usage.firstActionMs!=null)timing.push('首个动作 '+seconds(usage.firstActionMs));
   if(usage.desktopMs)timing.push('桌面用时 '+seconds(usage.desktopMs));
   const billing=[(usage.currency?'云端':'主模型')+'请求 '+usage.requests+' 次',(usage.input+usage.output)+' tokens'];
@@ -219,7 +221,8 @@ function turnHistory(root,tid){
   const stages={proposed:'已提议',verified:'已核验',rejected:'未通过',completed:'已回复'};
   const usage=D.operations?.usage?.[tid];
   const detail=modelUsage(usage);
-  const member=calls?.length?`${detail}<ol>${calls.map(c=>`<li><code>${esc(c.tool)}</code> · ${esc(stages[c.status]||c.status)}</li>`).join('')}</ol>`:
+  const evidence=D.operations?.steps?Controls.evidence(tid):'';
+  const member=evidence?detail+evidence:calls?.length?`${detail}<ol>${calls.map(c=>`<li><code>${esc(c.tool)}</code> · ${esc(stages[c.status]||c.status)}</li>`).join('')}</ol>`:
     t?`<p class="note">由 ${esc(memberName(t))} 处理</p>`:'';
   return actions+member+(delivered?`<p class="note">${delivered.exit==='digest'?'随简报发布':'已发布'} · ${esc(stamp(delivered.published))} · ${delivered.displayed?'客户端已显示':'尚无客户端显示回执'}</p>`:'')+history.map(id=>{
     const e=idx.events.get(id);

@@ -8,14 +8,16 @@ TOPIC = re.compile(r"[a-zA-Z0-9_-]{1,80}")
 STOP = re.compile(r"(?:(?:这件事|这趟|这个|这次|这件|这条)?我自己(?:会)?(?:处理|来|解决)[，,。 ]*)?"
                   r"(?:(?:帮我)?(?:取消|停止|结束)(?:这[个次条件趟])?(?:关注|跟进|追踪|订阅|监测)|"
                   r"(?:别|不用|不要|不必)(?:再|继续)?(?:帮我)?(?:盯着?|关注|跟进|追踪|留意)(?:这[件条趟个]事?)?)(?:我)?了?[。！! ]*")
-WATCH = re.compile(r"^(?:这两天)?(?:请)?(?:帮我|替我)?(?:持续)?(?:留意|关注|盯一下|盯着|跟进|追踪)(?:一下)?[：:，, ]*(.+)"
+WATCH = re.compile(r"^(?:这两天|这周|本周|这星期|本星期|未来一周|接下来一周|这几天)?[，, ]*(?:请)?(?:帮我|替我)?(?:持续)?(?:留意|关注|盯一下|盯着|跟进|追踪)(?:一下)?[：:，, ]*(.+)"
                    r"|(?:有(?:了)?(?:变化|变动|更新|进展|消息)|一有消息|时间(?:有变|改了|变了|变动))(?:时|了|就|再|请|马上|及时|的话|都|，|,| )*(?:告诉|通知|提醒|跟我说|叫)我?")
+CHECK_STATUS = re.compile(r"^(?:你(?:现在)?(?:替我|帮我)?(?:在)?(?:看|盯|留意|关注|跟进)(?:着)?(?:哪些事|什么)(?:呢)?|"
+                          r".{0,30}?(?:上次|上回|最近一次|下次)(?:是)?(?:什么时候|几点)(?:检查|查|核对|看)(?:的|过|了)?)[？?。 ]*$")
 STATUS = re.compile(r"^(?:.{0,40}?(?:关注|跟进|留意|盯着).{0,20}?(?:什么|变化|进展|更新|新消息|情况|怎么样|如何)(?:了|吗|呢)?|"
                     r"(?:行程|出行|这件事|现在|最近)?有(?:什么)?(?:变化|更新|进展|新消息)(?:了)?(?:吗|没|么|呢)?)[？?。 ]*$")
 DAY = re.compile(r"(?:下|本|这)?(?:周|星期)([一二三四五六日天])|今天|明天|后天")
 SECRET = re.compile(r"密码|密钥|验证码|身份证|口令|token|api.?key|sk-[\w-]{12}", re.I)
 CONTROL = re.compile(r"^(?:@|以后|记住|记一下|请记住|查记忆|找记忆|忘掉|忘记|撤销|改成|我的日程|今天有什么安排|接下来有什么安排|每[周天]|工作日)")
-FILLER = re.compile(r"请简单|简单|简短|回答|只需|你好|一下子|提到|我的|那个|这个|帮我|请问|我想|麻烦|能不能|一下|那个|这个|还有|之前|原来|关于|怎么样|怎么|什么|几点|时间|告诉|提醒|安排|整理|计划|分析|生成|草稿|了吗|哪一|情况|可以|需要|是否|到底|现在|今天")
+FILLER = re.compile(r"(?:安排在|定在|约在|会在|是|在|到|从)?(?:什么时候|什么时间|几点钟?|哪天|哪里|哪个地方)|请简单|简单|简短|回答|只需|你好|一下子|提到|我的|那个|这个|帮我|请问|我想|麻烦|能不能|一下|那个|这个|还有|之前|原来|关于|怎么样|怎么|什么|几点|时间|告诉|提醒|安排|整理|计划|分析|生成|草稿|了吗|哪一|情况|可以|需要|是否|到底|现在|今天")
 FOLLOWUP = re.compile(r"^(?:再|改成|换成|继续|接着|刚才|刚刚|然后|上面|上一|那[个么条份]|这[个件份条]|它|他|她|把它|展开|短一点|详细点|为什么|还有呢|如果|还是|第二|第一|算了|不对)")
 REFER = re.compile(r"我[的之曾让家们]|之前|原来|刚才|先前|前面|上[回次个周]|那[个件种份场趟天位只]|这[个件种份场趟]|还记得|刚刚|前几天|继续|提过|提到|上文|前文|旧的|进展|最近怎么样|后来怎么样|还好吗|后来呢")
 QUESTION = re.compile(r"[?？]|哪|几|谁|多少|什么|之前|上次|刚才|那[个份件趟]|还记得|是不是|有没|呢$|吗$|再看|接着|继续|查一下|还有|怎么样|如何|改一下")
@@ -51,6 +53,12 @@ def watch_proposal(body, now):
     day = DAY.search(body)
     due = (datetime.combine(date_key(day, now), datetime.max.time()).timestamp()
            if day else now + 48 * 3600)
+    if not day and re.match(r"^(?:这周|本周|这星期|本星期)",body):
+        today=datetime.fromtimestamp(now).date()
+        end=today+timedelta(days=6-today.weekday())
+        due=datetime.combine(end,datetime.max.time()).timestamp()
+    elif not day and re.match(r"^(?:未来|接下来)一周",body):
+        due=(datetime.fromtimestamp(now)+timedelta(days=7)).timestamp()
     return dict(title=word[:50], due=int(due))
 
 
@@ -87,6 +95,8 @@ class Continuity:
             LEFT JOIN follows f ON f.id=i.follow
             WHERE i.source='desktop' AND i.kind='user.message' AND u.note IS NULL
             AND i.created>=? AND length(i.body)<=1200
+            AND NOT EXISTS(SELECT 1 FROM invalid_context x WHERE x.event=i.id)
+            AND NOT EXISTS(SELECT 1 FROM tool_origins x WHERE x.event=i.id)
             AND NOT EXISTS(SELECT 1 FROM separate_topics s WHERE s.topic=u.topic)
             AND NOT EXISTS(SELECT 1 FROM pending_material p WHERE p.topic=u.topic)
             AND NOT EXISTS(SELECT 1 FROM turns v JOIN inbox b ON b.id=v.event
@@ -151,11 +161,27 @@ class Continuity:
                 return None
             existing = bool(self.one("SELECT 1 FROM turns WHERE topic=?",topic))
             taking_over = re.fullmatch(r"(?:这件事|这趟|这次|这件)?我自己(?:会)?(?:处理|来|解决)(?:吧|了)?[。！! ]*",body)
+            target=re.fullmatch(r"(.{2,30}?)(?:这件事|这部分)?[，, ]*我自己(?:会)?(?:处理|来|解决)[吧了。！! ]*",body)
+            if target and not taking_over:
+                label=target[1].strip()
+                rows=self.rows("""SELECT f.id,f.title FROM follows f WHERE f.kind='watch'
+                    AND f.status IN ('active','paused') AND f.due>?""",self.now)
+                choices=[r for r in rows if label in r["title"]]
+                if len(choices)==1:
+                    return dict(stop_id=choices[0]["id"],label=label)
+                if len(choices)>1:
+                    return dict(stop_options=choices)
+                nearby=[(item,x) for item in self.calendar_changes() for x in item.get("related",[])
+                        if item.get("signature") and label in x["title"]]
+                if len(nearby)==1:
+                    change,x=nearby[0]
+                    return dict(dismiss=dict(op="dismiss_related",follow=change["follow"],key=x["key"],
+                                revision=change["revision"],signature=change["signature"]))
             if STOP.fullmatch(body) or (taking_over and self.one("""SELECT 1 FROM follows f
                     JOIN appointments a ON a.follow=f.id WHERE a.topic=? AND f.kind='watch'
                     AND f.status IN ('active','paused') AND f.due>?""",topic,self.now)):
                 return dict(stop=True)
-            if STATUS.fullmatch(body) and self.one("SELECT 1 FROM follows WHERE kind='watch'"):
+            if CHECK_STATUS.fullmatch(body) or STATUS.fullmatch(body) and self.one("SELECT 1 FROM follows WHERE kind='watch'"):
                 return dict(status=True)
             if CONTROL.match(body) or SECRET.search(body) or instruction(body,self.now)[1]:
                 return None
@@ -163,7 +189,7 @@ class Continuity:
             if offer:
                 # A watch may refer back to a different matter. Show the proposed
                 # destination before registration, never silently bind to an unrelated page.
-                if mode=="auto" and self.get("learning") and data.get("model_version","local")=="local":
+                if mode=="auto" and self.get("learning"):
                     ranked = preferred(body,self.candidates(),self.now)
                     if ranked:
                         targets = [dict(topic=c["topic"], title=c["title"])
@@ -174,7 +200,7 @@ class Continuity:
                 return dict(watch=offer)
             if existing and mode is None:
                 return None
-            if not self.get("learning") or data.get("model_version","local")!="local":
+            if not self.get("learning"):
                 return None
             if not getattr(self,"planner",False) or "local" in self.get("disabled"):
                 return None
@@ -224,30 +250,33 @@ class Continuity:
         return None
 
     def watch_report(self, body, topic, key):
-        rows = self.rows("""SELECT f.*,a.topic,s.app,s.last,s.error,c.expires,g.event,o.body update_body
+        from . import watch
+        rows=self.rows("""SELECT f.*,a.topic,s.app,s.last,s.error,c.expires,o.body update_body
             FROM follows f JOIN appointments a ON a.follow=f.id
             LEFT JOIN subscription s ON s.follow=f.id LEFT JOIN connections c ON c.app=s.app
             LEFT JOIN watch_facts g ON g.follow=f.id
             LEFT JOIN outbox o ON o.event=g.event AND o.published IS NOT NULL
             WHERE f.kind='watch' AND f.status IN ('active','paused') AND f.due>?
             ORDER BY f.due""",self.now)
-        local = [w for w in rows if w["topic"]==topic]
-        named = [w for w in rows if w["title"] in body]
-        rows = named or local or rows
+        global_request=bool(re.search(r"什么|哪些事",body)) and not re.search(r"上次|上回|最近一次|下次",body)
+        local=[w for w in rows if w["topic"]==topic]
+        named=[w for w in rows if w["title"] in body]
+        rows=named or (rows if global_request else local or rows)
         if len(rows)==1:
-            topic = rows[0]["topic"]
-        lines = []
-        for w in rows[:8]:
-            if w["status"]=="paused" or w["app"] and (w["expires"] or 0)<=self.now:
-                state = "已暂停，请检查连接与授权。"
-            elif w["app"] and (not w["last"] or w["error"] or self.now-w["last"]>600):
-                state = "正在等待来源同步，暂时无法判断变化。"
-            else:
-                source = ("上次检查 "+datetime.fromtimestamp(w["last"]).strftime("%m-%d %H:%M")
-                          if w["app"] else "仅检查已接入的本机来信")
-                state = source+"。"+(w["update_body"] or "暂无可展示的匹配，不能据此确认没有变化。")
-            lines.append("「"+w["title"]+"」"+state)
-        receipt = self.acknowledge(key,body,"\n".join(lines) or "目前没有进行中的关注。")
+            topic=rows[0]["topic"]
+        lines=["「"+w["title"]+"」"+watch.describe(self,w) for w in rows[:8]]
+        if not rows or global_request:
+            conn=self.connection("calendar")
+            for c in self.calendar_changes()[:8]:
+                state=c.get("error")
+                if not state and conn:
+                    state="上次检查 "+watch.stamp(conn["synced"])+"，本机提醒 "+watch.stamp(c["due"])
+                    if c.get("pending"):
+                        state+="，建议调整到 "+watch.stamp(c["target"])
+                lines.append("「"+c.get("title","已关联的日程")+"」"+(state or "尚未同步"))
+        if len(rows)>8:
+            lines.append("还有 "+str(len(rows)-8)+" 项，可在进展中查看。")
+        receipt=self.acknowledge(key,body,"\n".join(lines) or "目前没有进行中的关注。")
         self.bind_turn(receipt,topic)
         return dict(topic=topic)
 
@@ -274,7 +303,7 @@ class Continuity:
         mode = data.pop("continuity", None)
         if mode not in (None, "auto", "fresh", "here", "solo", "selected"):
             raise ValueError("无效的上下文选择。")
-        if mode=="selected" and (not self.get("learning") or data.get("model_version","local")!="local"
+        if mode=="selected" and (not self.get("learning")
                 or topic not in {c["topic"] for c in self.candidates()}):
             raise ValueError("这个事项现在不可关联，请重新选择。")
         if mode in ("solo","fresh") or plan and plan.get("fresh"):
@@ -283,6 +312,19 @@ class Continuity:
                 self.q("INSERT INTO separate_topics VALUES(?)",topic)
         if plan and plan.get("confirm_material"):
             return dict(choices=[dict(topic=topic,title="继续当前资料，仅在本机处理",current=True)])
+        if plan and plan.get("stop_options"):
+            return dict(chooseWatch=plan["stop_options"])
+        if plan and (plan.get("stop_id") or plan.get("dismiss")):
+            if "dismiss" in plan:
+                self.calendar_decision(plan["dismiss"])
+            else:
+                f=self.one("SELECT title FROM follows WHERE id=? AND kind='watch'",plan["stop_id"])
+                if not f or plan["label"] not in f["title"]:
+                    raise ValueError("关注项已变化，请重新核对。")
+                self.change_schedule(dict(id=plan["stop_id"],op="cancel"))
+            receipt=self.acknowledge(key,data["text"],"这项由你处理，其他提醒和关注不变。")
+            self.bind_turn(receipt,topic)
+            return dict(topic=topic)
         if plan and plan.get("status"):
             return self.watch_report(data["text"],topic,key)
         if plan and plan.get("stop"):
@@ -295,7 +337,7 @@ class Continuity:
                     raise ValueError("可关联的事项已变化，请重新发送。")
             return dict(watch=plan["watch"],topic=topic,targets=targets)
         if plan and ("match" in plan or "options" in plan):
-            if not self.get("learning") or data.get("model_version","local") != "local":
+            if not self.get("learning"):
                 raise ValueError("上下文设置已改变，请重新发送。")
             valid = {c["topic"]:c for c in self.candidates()}
             for item in plan.get("options") or [plan["match"]]:

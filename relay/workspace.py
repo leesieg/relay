@@ -4,6 +4,7 @@ import sys, json, secrets, threading, subprocess, queue
 from pathlib import Path
 from http.server import ThreadingHTTPServer
 from relay import server
+from relay.text_bridge import decision_body, decision_result
 from relay.desktop import DesktopEngine, DesktopHandler
 
 def main():
@@ -32,12 +33,18 @@ def main():
             receiver.put(dict(ok=False,body='模型服务已停止。'))
 
     def send_job(tid,**data):
+        if data.get("lane")=="mori":
+            data=dict(lane="mori",decision=decision_body(data["messages"],data["tools"]))
         receiver=waiting[tid]=queue.Queue()
         notify(id=tid,**data)
         return receiver
 
     def read_job(tid,receiver):
-        try: return receiver.get(timeout=165 if planning else 110)
+        try:
+            result=receiver.get(timeout=165 if planning else 110)
+            if result.get("ok") and "choice" in result:
+                result["message"]=decision_result(result.pop("choice"))
+            return result
         except queue.Empty:
             notify(stop=tid)
             raise ValueError('本次请求超时，未自动重试。') from None
@@ -48,6 +55,8 @@ def main():
             res=subprocess.run([calc,*args],capture_output=True,timeout=5,check=True)
             return json.loads(res.stdout)
         except subprocess.CalledProcessError as exc:
+            if b"locked" in exc.stderr:
+                raise ValueError("桌面已锁定或当前不可用，请解锁后重新发起。") from None
             if b"screen_permission" in exc.stderr:
                 raise ValueError("无法列出窗口，请检查屏幕录制权限。") from None
             if b"calculator_unavailable" in exc.stderr:
@@ -94,18 +103,22 @@ def main():
             from relay.operations import OperationsEngine
             from relay.autonomy import MoriEngine
             if gateway:
-                import pwd, os
+                import os
                 from relay.model_gateway import Gateway
-                config_home=Path(pwd.getpwuid(os.getuid()).pw_dir)/'.relay'
                 ceiling = int(sys.argv[5]) if len(sys.argv)>5 else None
                 home=Path(os.environ['RELAY_HOME']) if personal else Path.home()/'relay'
+                config_home=Path(os.environ.get("RELAY_CREDENTIALS_HOME",str(home))).expanduser().resolve()
+                budget=None
+                if os.getenv("RELAY_BUDGET_FILE"):
+                    from relay.budget import Budget
+                    budget=Budget(os.environ["RELAY_BUDGET_FILE"],int(os.environ["RELAY_BUDGET_MICRO_CNY"]))
                 if personal:
                     import fcntl
                     os.umask(0o077)
                     home.mkdir(parents=True,exist_ok=True,mode=0o700)
                     lock=(home/'service.lock').open('a')
                     fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-                http.engine=MoriEngine(home,Bridge(),idle=idle,gateway=Gateway(config_home,ceiling=ceiling,prefer_deepseek=personal),isolated=not personal)
+                http.engine=MoriEngine(home,Bridge(),idle=idle,gateway=Gateway(config_home,ceiling=ceiling,prefer_deepseek=personal,budget=budget),isolated=not personal)
             else:
                 cls=MoriEngine if planning else OperationsEngine
                 http.engine=cls(Path.home()/'relay',Bridge(),idle=idle)
@@ -114,6 +127,7 @@ def main():
         http.session=secrets.token_urlsafe(32)
         http.source_token=secrets.token_urlsafe(32)
         if personal:
+            server.channels.setup(http,home)
             token=home/'source-token'
             if not token.exists():
                 token.write_text(http.source_token)

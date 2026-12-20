@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mori 目标架构与开发包 · v1.0.0</title>
+<style>
+:root{color-scheme:light;--ink:#141413;--text:#444540;--teal:#175851;--paper:#f6f5f1;--line:#d9ddd7;--warm:#924312}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.68 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1296px;margin:auto;padding:0 clamp(16px,4.4vw,60px) 54px}
+a{color:var(--teal);text-underline-offset:.26em;text-decoration-thickness:1px}
+a:hover{color:var(--warm)}
+:focus-visible{outline:3px solid #a35121;outline-offset:3px}
+header,footer,.head,.brand,.schedule{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 24px}
+header{min-height:78px;border-bottom:1px solid #cdd4ce;padding:9px 0}
+.brand{gap:11px;justify-content:flex-start}
+.logo{display:inline-block;position:relative;width:30px;height:30px;border-radius:44%;transform:rotate(-6deg);background:#1e1e1c}
+.logo:before{content:"";position:absolute;top:10px;left:8px;height:9px;width:3.5px;background:white;border-radius:5px;box-shadow:10px 0 0 white}
+.logo:after{content:"";position:absolute;top:-7px;left:13px;height:4px;width:4px;border-radius:100%;background:var(--warm)}
+.brand strong{font-size:20px}
+.small,header,footer,.quiet{font-size:14px;color:#50564f}
+header a,footer a{display:inline-flex;align-items:center;min-height:44px}
+header a+a{margin-left:19px}
+h1,h2,h3,p,figure{margin:0}
+h1{font-size:clamp(28px,3.3vw,44px);line-height:1.24;letter-spacing:-.028em;margin:28px 0 11px}
+.lead{font-size:clamp(16px,1.6vw,19px);color:var(--text);max-width:48em}
+figcaption{padding:8px 16px 12px;color:#434c48;font-size:14px;text-align:center}
+figure{margin-top:22px;background:white;border-radius:18px;padding:12px 9px 0}
+svg{display:block;width:100%;height:auto}
+svg text{fill:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+svg .label{font-weight:650;font-size:20px}
+svg .group-label{font-weight:680;font-size:22px;fill:var(--teal)}
+svg .note{font-size:17px;fill:#424842}
+svg .base,svg .gate{font-size:18px;fill:#424842}
+svg .guard{font-size:19px;fill:var(--warm);font-weight:680}
+svg .inside{fill:#fff;stroke:#c6ddd5}
+svg .outside{fill:#fff;stroke:#cdd4ce;stroke-width:1.5}
+.compact{display:none}
+h2{font-size:28px;line-height:1.3;margin:38px 0 12px}
+nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:18px 0 12px}
+nav a{padding:13px 14px 14px;background:#e2ede8;display:grid;line-height:1.5;gap:4px;text-decoration:none}
+nav a:first-child{border-radius:12px 0 0 12px}
+nav a:last-child{border-radius:0 12px 12px 0;background:#e9eae6;color:#454a45}
+nav a:hover,nav a:last-child:hover{background:#175851;color:white}
+nav b{font-size:17px}nav span{font-size:14px}
+.stage{margin-top:28px;scroll-margin-top:12px;break-inside:avoid}
+.stage:target h3{color:var(--teal);text-decoration:underline;text-underline-offset:6px}
+.head{padding-bottom:11px;border-bottom:2px solid var(--teal)}
+h3{font-size:22px;line-height:1.38}
+.head span{font-size:15px;color:var(--text)}
+details{border-bottom:1px solid var(--line)}
+details[open]{background:white}
+summary{display:grid;cursor:pointer;grid-template-columns:35px 1.3fr 2.1fr minmax(108px,.62fr) 98px 20px;gap:14px;align-items:center;padding:16px 11px;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary:hover{background:#edf3ef}
+summary:after{content:"+";text-align:center;color:var(--teal);font-size:24px;line-height:1}
+details[open] summary:after{content:"−"}
+.num{font:600 17px/1.5 ui-monospace,monospace;color:var(--teal)}
+.why{font-size:15px;color:var(--text)}
+.duration{text-align:right;font-size:15px}
+.scope{padding:0 30px 20px 60px;max-width:960px;color:#313632}
+.scope p{margin-top:10px}.scope b{color:var(--teal);margin-right:1em}
+code{font: .9em ui-monospace,monospace;overflow-wrap:anywhere}
+.schedule{margin:22px 0;align-items:flex-start;background:#e5efeb;padding:18px 22px;border-radius:12px}
+.schedule p{max-width:49em}
+.schedule b{color:var(--teal)}
+footer{border-top:1px solid #cdd4ce;margin-top:30px;padding-top:10px}
+@media(max-width:930px){
+figure{padding:14px 18px 0}
+svg{display:none}
+.compact{display:block}
+.compact div{padding:13px 0;border-bottom:1px solid var(--line)}
+.compact strong{display:block;color:var(--teal)}
+figcaption{text-align:left;padding:12px 0}
+nav{grid-template-columns:1fr 1fr;gap:6px}
+nav a,nav a:first-child,nav a:last-child{border-radius:8px}
+summary{grid-template-columns:30px 1fr auto 18px;gap:6px 10px;padding:13px 6px}
+.why{grid-column:2/-1;grid-row:2}
+.dep{grid-column:2/-1;grid-row:3}
+.duration{grid-column:3;grid-row:1}
+summary:after{grid-column:4;grid-row:1}
+.scope{padding:0 14px 14px}
+}
+@media(max-width:520px){.brand{margin-top:6px}header{gap:0}nav b{font-size:15px}nav a{padding:10px}.duration{font-size:13px}summary strong{font-size:15px}.head span{font-size:14px}h3{font-size:19px}.schedule{padding:15px}}
+@media print{body{background:white}main{padding:0}svg{display:block}.compact,nav,header a,footer a,.scope{display:none}figure{break-inside:avoid}h2{break-before:page}summary:after{display:none}.stage{margin-top:12px}summary{padding:8px}*{print-color-adjust:exact}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="brand"><span class="logo" aria-hidden="true"></span><strong>Relay</strong><span>开发路线 v1.0.0 · 2026-12-20 · 设计稿</span></div>
+<div><a href="../docs/11-mori-roadmap-v1-0-0.md">完整开发方案</a><a href="../docs/00-version-history.md">版本索引</a></div>
+</header>
+<h1>让 Mori 记得住，也跟得上变化</h1>
+<p class="lead">你只交代一次。Mori 在本机核对记忆和变化，在权限内办事，在需要你决定时带着依据回来。</p>
+<figure aria-label="目标架构">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1180 584" role="img" aria-labelledby="arch-title arch-desc">
+<title id="arch-title">Mori 的目标架构</title>
+<desc id="arch-desc">用户和授权来源连接本机 Relay。个人理解、持续跟进、Pi 执行共同使用 SQLite，统一授权与回执边界连接模型、应用和外部 Agent。交付回到原任务。</desc>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#326e68"/></marker></defs>
+<rect x="295" y="4" width="580" height="488" rx="22" fill="#e6f1ed"/>
+<text class="group-label" x="20" y="40" text-anchor="start">入口和交付</text><text class="group-label" x="317" y="40" text-anchor="start">Mori · 本机常驻服务</text><text class="group-label" x="924" y="40" text-anchor="start">按授权接入</text>
+<g transform="translate(12 66)"><rect width="246" height="120" rx="14" class="outside"/><text class="label" x="19" y="36" text-anchor="start">持续的 Mori 对话</text><text class="note" x="19" y="70" text-anchor="start">交代、追问、纠正</text><text class="note" x="19" y="95" text-anchor="start">网页 · 已配对的消息渠道</text></g>
+<g transform="translate(12 208)"><rect width="246" height="120" rx="14" class="outside"/><text class="label" x="19" y="36" text-anchor="start">已授权的来源</text><text class="note" x="19" y="70" text-anchor="start">日历、飞书群消息、文档</text><text class="note" x="19" y="95" text-anchor="start">邮件、定时器、变化订阅</text></g>
+<g transform="translate(12 350)"><rect width="246" height="120" rx="14" class="outside"/><text class="label" x="19" y="36" text-anchor="start">原处交付</text><text class="note" x="19" y="70" text-anchor="start">结果、决定、进展和来源</text><text class="note" x="19" y="95" text-anchor="start">执行、发布、展示分别记录</text></g>
+<g transform="translate(316 66)"><rect width="352" height="120" rx="14" class="inside"/><text class="label" x="19" y="36" text-anchor="start">个人理解</text><text class="note" x="19" y="70" text-anchor="start">记忆检索 · 事项关联 · 消歧</text><text class="note" x="19" y="95" text-anchor="start">本机先筛选，再按用途提供背景</text></g>
+<g transform="translate(316 208)"><rect width="352" height="120" rx="14" class="inside"/><text class="label" x="19" y="36" text-anchor="start">持续跟进</text><text class="note" x="19" y="70" text-anchor="start">Inbox 判断变化对谁有影响</text><text class="note" x="19" y="95" text-anchor="start">Outbox 决定何时、向谁发出提醒</text></g>
+<g transform="translate(316 350)"><rect width="352" height="120" rx="14" class="inside"/><text class="label" x="19" y="36" text-anchor="start">单次任务 · Pi Agent Core</text><text class="note" x="19" y="70" text-anchor="start">模型选择工具，Relay 核对结果</text><text class="note" x="19" y="95" text-anchor="start">技能、内部子任务与中断恢复</text></g>
+<g transform="translate(912 66)"><rect width="256" height="120" rx="14" class="outside"/><text class="label" x="19" y="36" text-anchor="start">模型</text><text class="note" x="19" y="70" text-anchor="start">本机模型 · DeepSeek</text><text class="note" x="19" y="95" text-anchor="start">按允许的文字或窗口范围</text></g>
+<g transform="translate(912 208)"><rect width="256" height="120" rx="14" class="outside"/><text class="label" x="19" y="36" text-anchor="start">应用与工具</text><text class="note" x="19" y="70" text-anchor="start">日历、文件、检索、MCP</text><text class="note" x="19" y="95" text-anchor="start">Freefall 操作已授权窗口</text></g>
+<g transform="translate(912 350)"><rect width="256" height="120" rx="14" class="outside"/><text class="label" x="19" y="36" text-anchor="start">外部 Agent</text><text class="note" x="19" y="70" text-anchor="start">DSH Worker · Codex 等</text><text class="note" x="19" y="95" text-anchor="start">核对接收方与本次原文</text></g>
+<rect x="693" y="66" width="161" height="404" rx="14" fill="#fff6e8" stroke="#dec6a0"/>
+<text class="guard" x="773" y="112" text-anchor="middle">权限与回执</text>
+<path d="M715 135H832M715 313H832" stroke="#dec6a0"/>
+<text class="gate" x="773" y="172" text-anchor="middle">身份与期限</text><text class="gate" x="773" y="209" text-anchor="middle">资料去向</text><text class="gate" x="773" y="246" text-anchor="middle">目标与动作</text><text class="gate" x="773" y="283" text-anchor="middle">费用上限</text>
+<text class="gate" x="773" y="354" text-anchor="middle">回读与对账</text><text class="guard" x="773" y="394" text-anchor="middle">结果不明</text><text class="gate" x="773" y="425" text-anchor="middle">暂停核实</text>
+<g stroke="#326e68" stroke-width="2" fill="none" stroke-linecap="round">
+<path d="M260 126H313M260 268H313M313 410H260" marker-end="url(#arrow)"/>
+<path d="M670 126H692M670 268H692M670 410H692"/>
+<path d="M857 126H909" marker-start="url(#arrow)" marker-end="url(#arrow)"/><path d="M857 268H909" marker-start="url(#arrow)" marker-end="url(#arrow)"/><path d="M857 410H909" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+<path d="M492 186V208M492 328V350M492 470V509M773 470V509" stroke-dasharray="4 4"/>
+</g>
+<rect x="12" y="510" width="1156" height="66" fill="#f6f5f1" rx="13"/>
+<text class="label" x="35" y="551" text-anchor="start">SQLite · 单个工作区</text><text class="base" x="321" y="551" text-anchor="start">记忆与事项版本　　授权与任务　　订阅与事件　　动作回执　　投递与展示记录</text>
+</svg>
+<div class="compact">
+<div><strong>一个持续入口</strong>网页和已配对渠道共用 Mori。日历、群消息和订阅带来变化。</div>
+<div><strong>Mori 常驻本机</strong>记忆和事项决定哪些资料相关。Inbox 判断是否处理，Outbox 判断是否打扰。Pi Agent Core 协调单次任务。</div>
+<div><strong>Relay 控制权限与回执</strong>每次调用核对身份、期限、资料、目标和费用。结果未知时暂停并核实。</div>
+<div><strong>模型、工具和外部 Agent</strong>本机模型或 DeepSeek 参与决策。日历、文件、MCP 和 Freefall 提供动作。DSH、Codex 等独立接收已批准的任务。</div>
+<div><strong>SQLite 记录事实</strong>记忆、事项、授权、订阅和操作记录归属于同一工作区。执行、发布和实际展示分开记录。</div>
+</div>
+<figcaption>目标架构 · 连线表示模块间的协作，双向箭头表示请求与回执。接入范围以每次授权为准。<a href="autonomous-agent-v3-1-0.html">查看现行架构</a></figcaption>
+</figure>
+<h2 id="plan">四次交付，十二个开发包</h2>
+<p>先验收前三段的个人助理能力。第四段可以按需要逐项开启。选择阶段定位，展开开发包查看实施、验收和回退方式。</p>
+<nav aria-label="里程碑"><a href="#M1"><b>M1　能记住，也能接着聊</b><span>01–03 包 · 14–23 人日 ↘</span></a>
+<a href="#M2"><b>M2　能从一句话办到交付</b><span>04–06 包 · 22–34 人日 ↘</span></a>
+<a href="#M3"><b>M3　能在后台替我留意</b><span>07–09 包 · 19–30 人日 ↘</span></a>
+<a href="#M4"><b>M4　能在更多地方办事</b><span>10–12 包 · 21–35 人日 ↘</span></a></nav>
+<p class="quiet">建议先做 01、02，约 8–13 人日。完成 01 后，记忆检索、独立安装与工具授权可并行设计。</p>
+<section class="stage" id="M1"><div class="head"><h3>M1　能记住，也能接着聊</h3><span>隔天可接续、纠正和遗忘，不带错资料</span></div>
+<details id="p01"><summary><span class="num">01</span><strong>基线与权限回归</strong><span class="why">先能复现漏记、串入无关偏好和越权风险</span><span class="small dep">可直接开始</span><span class="duration">3–5 人日</span></summary>
+<div class="scope"><p><b>交付</b>用隔离工作区固定一组可重复的任务，分别观察检索候选、实际发给模型的字段、模型决定、动作回执、最终投递。为每次运行标记模型版本、权限范围、测试数据版本、耗时和费用。产品页面保持原样。</p>
+<p><b>实现</b>在 <code>tests/test_continuity.py</code>、<code>test_model_gateway.py</code>、<code>test_personal.py</code> 等测试旁补充跨包用例。合成标记只进测试目录。诊断默认只记引用、命中原因和计数，不保存真实提示词、密钥、窗口图或文件正文。</p>
+<p><b>验收</b>复现「第六条偏好」「青岛与菜单」「同名两趟」「取消授权后排队」「重启后过期提醒」五类问题。已有保护必须通过，未解决的质量差距单独登记，保留可比较的基线。手工记录新机依赖和桌面桥可分发条件。</p>
+<p><b>回退</b>关闭新增诊断，保留离线测试。基线不得改变业务、写入个人工作区或发起付费请求。</p></div></details>
+<details id="p02"><summary><span class="num">02</span><strong>长期记忆检索</strong><span class="why">记忆积累后仍能用对，用户纠正立即生效</span><span class="small dep">依赖 01</span><span class="duration">5–8 人日</span></summary>
+<div class="scope"><p><b>交付</b>「查记忆」和普通提问使用同一组可用事实。回答旁可查看用到的偏好、原话和修改入口。记忆管理支持更正、忘记和仅本次例外。</p>
+<p><b>实现</b>在 <code>engine.py</code>、<code>personal.py</code>、<code>autonomy.py</code> 收敛查询。先过滤作用域、版本和有效期，再按显式引用、对象与事项、关键词及时间排序。优先利用 SQLite 与现有索引，缺少全文索引时用有界扫描。保留来源引用，按相关性和长度裁剪，无相关资料允许空结果。先测词法召回，在漏召回样本上验证本机语义重排的收益。</p>
+<p><b>验收</b>每组放入 100 条偏好，把出行偏好分别放在首、中、尾，并插入相似人物与旧版本。核对模型输入含有效事实，不夹带菜单。删除、纠正、关闭关联后重试排队任务并重启，旧值不再进入检索、缓存和建议。</p>
+<p><b>回退</b>停用自动注入，保留显式查询与更正。新索引可从有效记录重建，禁止回退到已删除的旧值。</p></div></details>
+<details id="p03"><summary><span class="num">03</span><strong>跨事项接续</strong><span class="why">本机和云端都能在许可内接续与澄清</span><span class="small dep">依赖 02</span><span class="duration">6–10 人日</span></summary>
+<div class="scope"><p><b>交付</b>一个 Mori 入口。唯一事项直接接续，存在两个合理目标时只追问一次。可以临时指定「说的是上次去青岛那件事」或「这条不关联历史」。切模型和打开侧栏不会改变当前指代。</p>
+<p><b>实现</b>将 <code>timeline.py</code>、<code>continuity.py</code> 的候选生成从模型供应商判断中拆出。按人、地、日期、文档引用和近期目标找候选，显式引用优先，相冲突时询问。先在本机匹配，生成带来源和授权版本的最小事实清单。模型网关分别允许本地处理、已准许事实外发或询问用户。对无权限的历史不泄露标题。明确的本机命令保留确定行为，开放式工具选择交给 Pi。</p>
+<p><b>验收</b>交错三件事、跨天重启、两项同时回报、同名异人、明确纠正和单条隔离都要覆盖本机与云端配置。云端只有文字权限时，本机能答就直接答，缺材料时解释需要什么。明确允许选定偏好后只传选定字段。对同一获准范围沿用授权至到期，不因模型多轮调用反复打扰。真实云端在另行授权后复测。</p>
+<p><b>回退</b>关闭自动接续和新增云端背景传输，回到显式引用与本机查询。保留持续入口，避免重新引入会话列表。</p></div></details>
+</section>
+<section class="stage" id="M2"><div class="head"><h3>M2　能从一句话办到交付</h3><span>新环境完成一项有证据的跨工具任务</span></div>
+<details id="p04"><summary><span class="num">04</span><strong>独立安装</strong><span class="why">新机器可独立运行文字助理，桌面组件按需装</span><span class="small dep">依赖 01</span><span class="duration">8–12 人日</span></summary>
+<div class="scope"><p><b>交付</b>下载正式 Relay 即可开始使用。仅有 Python 时能设提醒、管记忆。安装 Pi 后，可在具备本机或已授权云端模型之一的条件下完成纯文字决策。缺少桌面组件时清楚列出仍可用能力。</p>
+<p><b>实现</b>调整 <code>__main__.py</code>、<code>workspace.py</code>、<code>autonomy.py</code>、<code>pi_runtime.py</code>。提供环境检查、锁定依赖、可用性诊断、升级和备份说明。模型、数据目录、凭据引用和端口由工作区显式绑定，默认不读取另一工作区密钥。旧用户可选择继续使用原密钥引用。将相邻 Freefall 桥置于可选适配接口后，保留旧机可用路径到 12。</p>
+<p><b>验收</b>全新 macOS、Linux 核心环境，无相邻项目，任意目录名、含空格路径、双工作区和端口冲突。验证无模型、本机模型、仅云端、断网、缺 Node、关桌面桥和升级回退。未安装 Pi 时不伪装已开启自主执行。</p>
+<p><b>回退</b>保留基础启动命令与旧版桌面入口。旧配置迁移可取消，缺少独立凭据时引导用户选择，禁止暗中借用全局账号。</p></div></details>
+<details id="p05"><summary><span class="num">05</span><strong>工具与授权</strong><span class="why">工具调用都能查明对象、费用、授权和结果</span><span class="small dep">依赖 01</span><span class="duration">6–10 人日</span></summary>
+<div class="scope"><p><b>交付</b>用户交代目标，Mori 自选工具。常规过程默认收起。待决定时只显示对象、影响、接收方、范围和预计费用，执行时可停止，完成后可查证据。</p>
+<p><b>实现</b>在 <code>mori.py</code>、<code>autonomy.py</code>、<code>operations.py</code>、<code>model_gateway.py</code> 和 <code>pi_runtime.py</code> 抽取统一的工具注册与调用检查。每项声明名称、版本、输入结构、可用条件、读写类别、数据目的地、超时、预算、撤销和回执核验方式。先迁移现有七项工具和 DSH，保持原先审批规则。工具只给 Pi 提供描述，密钥和执行权仍在 Relay。模型切换仅允许同一数据范围和预算内、经用户启用的备选模型。首次派发之前可切换，动作结果未知时先核实，不靠换模型重试。</p>
+<p><b>验收</b>复跑实际计算器、保存并回读测试文档、DSH 单次交接三条已知路径。增加参数替换、重复调用、目标切换、费用超限、插件指令诱导、撤权和迟到回执测试。审批后任何关键字段变化都不复用原决定。模型报成功但无回执时不能标记完成。</p>
+<p><b>回退</b>按工具切回原有已验证适配器，先停新派发再核对在途步骤。一次请求只能选一条执行路径，观测对比不得执行两遍。</p></div></details>
+<details id="p06"><summary><span class="num">06</span><strong>应用、文件与 MCP</strong><span class="why">一次委托完成查找、核算、保存和登记提醒</span><span class="small dep">依赖 03、05</span><span class="duration">8–12 人日</span></summary>
+<div class="scope"><p><b>交付</b>首个可独立验收的综合任务是「找出我选的群消息与文档中有变化的支出，重算两人预算，保存到我选的目录，明早九点提醒我核对」。完成后看到数字来源、已保存文件和已登记提醒。任一步失败只展示已经核验的部分。</p>
+<p><b>实现</b>按顺序接入本机记忆查询、日历读取、提醒登记、飞书资料、计算、选定目录文件读写、只读网页检索和标准 MCP 客户端。先兼容本机 stdio 与显式允许的 HTTP 服务，限定工具清单、版本、数据去向、超时、大小和取消。文件校验真实路径、符号链接和目标版本，覆盖前预览，写后回读。外部搜索词先做资料范围检查，网页与插件返回只作材料。</p>
+<p><b>验收</b>用独立测试资料完成整条任务。接入一个只读天气或检索 MCP 服务，无需修改 Pi 循环。验证无网络、服务重连、工具变名、链接越界、重复请求、来源撤权和同名文件。飞书正文保持在本机，只有云端模型可用时说明缺少的本地分析能力。</p>
+<p><b>回退</b>可逐个停用连接器、MCP 和文件写入。保留人工选择资料和已有提醒，未经核对不覆盖或删除文件。</p></div></details>
+</section>
+<section class="stage" id="M3"><div class="head"><h3>M3　能在后台替我留意</h3><span>连续试用后核对漏报、误报、打扰和重复动作</span></div>
+<details id="p07"><summary><span class="num">07</span><strong>常驻与中断恢复</strong><span class="why">关网页后继续工作，重启不重复写入</span><span class="small dep">依赖 04、05</span><span class="duration">6–10 人日</span></summary>
+<div class="scope"><p><b>交付</b>用户可选择登录后启动，关网页不停止已确认的跟进。进展里能看到上次检查、下次检查、暂停原因和未完成的步骤。设备睡眠时不保证准点送达。</p>
+<p><b>实现</b>先保存任务、动作和投递记录，再接 macOS LaunchAgent 与 Linux 用户服务。单工作区只允许一个调度者。时钟任务使用当地时区及可比较的绝对时间，区分一次提醒、周期任务、来源触发与低频检查。续办从已核验结果构建新步骤，禁止恢复过期页面授权或直接重放 Pi 对话。</p>
+<p><b>验收</b>分别在入队后、实际执行后回执前、回执写入后发布前、投递后确认前模拟退出。一次性提醒恢复后补发一次，周期任务合并错过的窗口。核验跨时区、夏令时、系统休眠、重复回调和两进程竞争。只读任务在原授权有效时有界重试，结果未知的写入、外发或扣费停下核实。</p>
+<p><b>回退</b>卸载用户服务，恢复手动启动。冻结未核实步骤，保持一份计时记录和交付记录，不创建第二份任务。</p></div></details>
+<details id="p08"><summary><span class="num">08</span><strong>主动关注与影响判断</strong><span class="why">从真实变化中找出影响，还能说明未覆盖区间</span><span class="small dep">依赖 06、07</span><span class="duration">8–12 人日</span></summary>
+<div class="scope"><p><b>交付</b>能回答「你替我在看什么」「上次什么时候查的」「这件事为什么影响我」。用户明确交代的跟进写入 Timer 或 Subscription。对自然对话里可能出现的承诺，先提出建议，用户接受后才持续关注。</p>
+<p><b>实现</b>在 <code>links.py</code>、<code>feishu.py</code>、<code>calendar_follow.py</code> 记录来源标识、增量游标与覆盖区间，分页或使用重叠时间窗去重。补齐失败时标出缺口。事件、到期任务和低频检查都交给 Inbox。没有在看事项或新事实时跳过模型调用。检查失败时逐步延长重试间隔，超过可接受的检查期限就标为中断。先比较结构化变更，再由本机判断关联的安排、约束和可行动性。摘要只作线索，确认来源后才提出修改。订阅随任务完成、停止、过期或撤权收口。</p>
+<p><b>验收</b>一轮到达 25 条、乱序、重发、撤回、账号切换、同名行程、A→B→A→B 都要覆盖。核对火车与接送安排。再用低温影响薄荷验证另一领域，不能因高铁样例的关键词才能工作。来源不提供完整历史时，明确显示未覆盖区间，不能说「没有变化」。</p>
+<p><b>回退</b>对新来源停用影响推断，保留原始记录、已确认提醒和只读状态。用户说「我自己处理」后撤掉该项待发建议，其他订阅不受影响。</p></div></details>
+<details id="p09"><summary><span class="num">09</span><strong>打扰时机与长期学习</strong><span class="why">先观察再学习，过时不打扰，紧急例外可控</span><span class="small dep">依赖 08</span><span class="duration">5–8 人日</span></summary>
+<div class="scope"><p><b>交付</b>同一变化最多主动提示一次。决定旁说明影响、来源、最晚处理时间和可撤销范围。用户可选择「这次例外」「以后如此」「这种情况少提醒我」。新推断先观察，未经确认不改变长期偏好。</p>
+<p><b>实现</b>Inbox 判断是否需要计算，Outbox 再判断现在发送、留待简报或静默。结合当前状态版本、影响、最晚决策时间、已投递情况、安静时段与频率上限。发布和点击时分别核对版本。Dream 仅从获准来源生成候选，排除他人观点、一次例外、私密材料与隔离消息。候选带依据、冲突和撤回入口。</p>
+<p><b>验收</b>23:00 收到次日 07:40 的改期，建议提醒点 06:40，早于 08:00 简报。默认不突破静默，进展可见，保留原提醒。只有本人事先为此类紧急变化开启例外才可及时告知一次。到 06:40 未决定则旧调整失效，08:00 不再推过期按钮。已承诺的到点提醒仍按约定处理，临时反馈不自动成为长期规则。</p>
+<p><b>回退</b>停止新建议投递与候选生成，保留既有提醒和显式记忆。误报可追溯到触发事实、规则版本和用户决定，撤销后重新核对关联计划。</p></div></details>
+</section>
+<section class="stage" id="M4"><div class="head"><h3>M4　能在更多地方办事</h3><span>三项扩展可独立开启、停用与升级</span></div>
+<details id="p10"><summary><span class="num">10</span><strong>Skills 与多 Agent</strong><span class="why">分工核对任务，保留冲突、来源和独立授权</span><span class="small dep">依赖 06、07</span><span class="duration">7–11 人日</span></summary>
+<div class="scope"><p><b>交付</b>把「预算复核」「行程准备」编成两项可复用 Skill。复杂任务可拆给内部只读子任务，必要时交给已配置的外部成员。Mori 汇总共识、冲突、证据和缺失项，用户能单独停止一项。</p>
+<p><b>实现</b>Skill 声明版本、适用条件、依赖工具和验证方式，启用时展示权限差异。先支持项目内置和本机审核通过的包。安装与启用分开，更新后若需要新权限必须重新确认，Skill 内容本身不能扩大权限。父 Ticket 约束子任务时间、成本、上下文与并发。首版并发上限两项，禁止递归派单。实际写入由父任务汇总，按原有权限向用户申请批准。DSH 沿用独立原文和单次审批，扩展一个经用户配置的其他成员。</p>
+<p><b>验收</b>两个子任务独立核对同一预算，一个故意返回不同口径。确认冲突可见、失败不补造答案、取消能阻止新派发、超预算停下、外部成员看不到未批准资料。真实委托与仅验证接口的结果分开报告。</p>
+<p><b>回退</b>关闭 Skill 或并行派发，恢复单个工具与显式成员委托。未返回的子任务保留状态，不重复扣费。</p></div></details>
+<details id="p11"><summary><span class="num">11</span><strong>手机与消息渠道</strong><span class="why">离开电脑也能交办和收取指定结果</span><span class="small dep">依赖 07、09</span><span class="duration">6–10 人日</span></summary>
+<div class="scope"><p><b>交付</b>先做本人飞书私聊，复用已有 Telegram 通道的回归用例，再验证微信接入可行性。手机可交办、追问和接收指定提醒。需要授权的事项可回到受信工作区核对。</p>
+<p><b>实现</b><code>connect.py</code> 按渠道、账号、收件人和原任务定向回写。飞书只读数据源和机器人发送权限分离。配对与撤销必须由受信工作区处理。默认不镜像整条时间线，不向群聊推送个人资料。手机文字不能直接批准设备、付费或外发。通过官方允许的渠道接口连接，保持本机 HTTP 只监听回环。</p>
+<p><b>验收</b>配对和解绑、跨设备续问、同名联系人、重复投递、网络超时、群聊诱导和撤权后晚到结果。发送结果未知时禁止自动重发。无法取得已授权的真实渠道时，该渠道标记待验证，不计入完成。</p>
+<p><b>回退</b>逐渠道断开，停发排队消息，保留本机进展和未完成事项。微信启用取决于可用的官方接入条件，受阻不影响其他渠道。</p></div></details>
+<details id="p12"><summary><span class="num">12</span><strong>桌面扩展与交付</strong><span class="why">在新机器安装桌面组件并扩展一个真实应用</span><span class="small dep">依赖 04、06、07</span><span class="duration">8–14 人日</span></summary>
+<div class="scope"><p><b>交付</b>选装后可从正式仓库复现计算器与文本编辑操作，另接一个真实应用。建议先做 macOS 预览的只读 PDF 查找，在用户选定的文档里定位预算页，核对后把结果写入已允许的测试文档。</p>
+<p><b>实现</b>将可分发的桥接代码、版本清单、构建或获取步骤纳入正式发布流程。逐一核查 Freefall、Swift 组件和模型的许可、签名、完整性与版本兼容。无法随包分发的依赖提供明确获取方式。移除固定目录和端口依赖。每个应用声明观察、操作及成功判据，窗口变化立即停止，先用结构化 API，再使用获准窗口。</p>
+<p><b>验收</b>新机器无相邻仓库完成安装、授权、真实操作、回读、停止与卸载。计算器、文本编辑和新增应用分别验证窗口切换、拒绝录屏或辅助功能、只允许本机识别、窗口数据另行批准、用户中途接管及保存失败。缺少真实回读时列为未确认。</p>
+<p><b>回退</b>禁用单一应用或整个桥，停止采集和输入。保留文档、文字对话和已确认提醒。旧桥只在迁移窗口内允许显式启用。</p></div></details>
+</section>
+<div class="schedule"><b>核心目标 55–87 人日<br>全部范围 76–122 人日</b><p>按一名熟悉项目的开发者估算。外部接入、签名审核、真实试用和人工验收等待另计。先用第一轮实际工作量校准。</p></div>
+<footer><span>本页展示目标设计，现行代码仍以架构 v3.1.0 和交互 v2.2.0 为准。</span><a href="#plan">回到开发包总览 ↑</a></footer>
+</main>
+</body>
+</html>

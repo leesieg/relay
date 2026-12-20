@@ -235,3 +235,35 @@ body{font-variant-numeric:tabular-nums}
 .sheet-b .week-strip b{font-weight:600}
 #activeTask{flex:none}
 .sheet-b .actions>.btn{white-space:normal}
+
+/* One decision at a time, with its destination and the exact data side by side. */
+.scope-approval{min-width:0;max-width:100%;padding:18px 20px;margin:8px 0 12px}
+.scope-approval h3,.scope-toggle b{font-size:16px;font-weight:600;margin:0}
+.scope-target,.scope-step small{font-size:13px;color:var(--ink-2);display:block;overflow-wrap:anywhere;line-height:1.7}
+.scope-target{margin:4px 0 12px}
+.scope-approval pre{margin:0;white-space:pre-wrap;max-height:min(300px,38dvh);overflow:auto;overflow-wrap:anywhere;background:white;color:var(--ink);border-radius:9px;padding:12px 14px;font:inherit;line-height:1.7}
+.scope-toggle,.scope-check{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:16px 0;line-height:1.55}
+.scope-toggle{border-bottom:1px solid var(--line);align-items:center}
+.scope-toggle .switch{flex:none}
+.scope-toggle .note{margin:3px 0 0}
+.scope-check{justify-content:flex-start;gap:10px;font-size:14px;cursor:pointer}
+.scope-check input{flex:none;width:18px;height:18px;margin:2px 0 0;accent-color:#285f50}
+.scope-near{border-left:2px solid #b78031;padding-left:16px;margin:16px 0}
+.scope-near ul,.scope-steps{margin:8px 0;padding:0;list-style:none}
+.scope-near time,.scope-range,.scope-step small{font-variant-numeric:tabular-nums}
+.scope-step{padding:12px 0 12px 22px;position:relative;overflow-wrap:anywhere}
+.scope-step:before{content:'';position:absolute;left:1px;top:20px;width:8px;height:8px;border-radius:50%;background:var(--ink-2)}
+.scope-step[data-status="verified"]:before{background:#285f50}
+.scope-step:not(:last-child):after{content:'';position:absolute;left:4px;top:32px;bottom:-16px;border-left:1px solid var(--line)}
+.scope-caution,.scope-step[data-status="unknown"] b{color:#814e0c}
+.scope-child{display:flex;justify-content:space-between;align-items:center;font-size:14px;line-height:2}
+.scope-range{display:grid;grid-template-columns:auto 1fr;gap:8px 24px;font-size:14px;margin:16px 0}
+.scope-range dt{color:var(--ink-2)}
+.scope-range dd{margin:0}
+.sheet-b blockquote{margin:14px 0 8px;padding:4px 14px;border-inline-start:2px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:600px){
+ .scope-toggle{padding-block:18px}
+ .scope-approval{padding:16px}
+ .scope-approval .btn,.scope-step .btn,.sheet-b form .btn,.sheet-b .p-group .btn{min-height:44px}
+ .scope-toggle button:after{content:'';position:absolute;inset:-12px -4px}
+}

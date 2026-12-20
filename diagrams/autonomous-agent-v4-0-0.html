@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mori 怎样理解你，并把事情办完 · Relay v4.0.0</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#152f38;background:#f4f7f6;font:16px/1.6 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}main{margin:auto;padding:34px clamp(14px,3.5vw,66px);max-width:1750px}header,footer,.top{display:flex;gap:18px;justify-content:space-between;align-items:center;flex-wrap:wrap}header{align-items:flex-end;margin:22px 0 20px}h1{font-size:clamp(26px,2.65vw,43px);line-height:1.24;letter-spacing:-.03em;margin:0 0 10px}p{margin:0;color:#43606b;max-width:880px}.brand{display:flex;align-items:center;gap:12px;font-size:16px;font-weight:730;color:#04695e;letter-spacing:.075em}.mark{display:inline-block;border:2px solid #04695e;border-radius:50%;width:28px;height:28px;position:relative}.mark:after{content:"";position:absolute;inset:4px;border-radius:50% 50% 15% 50%;background:#04695e}nav{display:flex;gap:22px}a{font-size:15px;color:#04695e;text-underline-offset:4px}a:focus-visible{outline:3px solid #ad6d21;outline-offset:6px}.key{display:flex;gap:17px;align-items:center;flex-wrap:wrap;font-size:15px;color:#43606b}.key span:before{content:"";display:inline-block;width:10px;height:10px;background:var(--a);border-radius:3px;margin-right:7px}figure{margin:0;overflow:auto;border-radius:23px;border:1px solid #d9e4e2;background:white}svg{display:block;width:100%;height:auto;min-width:1100px}footer{margin-top:16px;color:#43606b;font-size:14px}.hint{display:none}@media(max-width:1180px){.hint{display:block;padding:0 0 8px;color:#526c70;font-size:14px}}@media print{@page{size:A3 landscape;margin:8mm}body{background:white}main{padding:0}svg{min-width:0;max-height:78vh}nav,.hint{display:none}figure{break-inside:avoid;border:0}header{margin-top:12px}h1{font-size:30px}}
+</style></head>
+<body><main><div class="top"><div class="brand"><i class="mark" aria-hidden="true"></i>RELAY &nbsp; / &nbsp; MORI &nbsp; 08</div><nav><a href="../docs/08-autonomous-agent-v4-0-0.md">配套说明</a><a href="../docs/00-version-history.md">全部版本</a></nav></div>
+<header><div><h1>Mori 怎样理解你，并把事情办完</h1><p>按职责看整套 Relay。模型提出选择，Mori 管理个人背景、跟进和授权，执行结果由本机核实。</p></div><div class="key"><span style="--a:#04695e">Mori 与权限</span><span style="--a:#18488a">模型与执行循环</span><span style="--a:#8c5216">工具与设备</span><span style="--a:#69489e">外部成员</span></div></header>
+<div class="hint">小屏可横向滚动查看完整图。</div>
+<figure tabindex="0" aria-label="Mori 怎样理解你，并把事情办完"><svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title description" viewBox="0 0 1500 1118">
+<title id="title">Mori 怎样理解你，并把事情办完</title><desc id="description">三个入口汇入 Mori 的五项核心能力。Pi 与网关配合使用本地和云端模型、应用、Freefall、DSH 与 Codex。执行回执交给 Outbox，长期状态保存在工作区。</desc>
+<defs><marker id="tip" markerWidth="8" markerHeight="8" refX="7.5" refY="4" viewBox="0 0 8 8" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8 L2 4 Z" fill="#315261"/></marker></defs>
+<rect x="37" y="32" width="438" height="143" rx="17" fill="#eef4f6" stroke="#c9d9db" stroke-width="1.5"/>
+<text x="59" y="72" font-size="24" font-weight="720" text-anchor="start" fill="#315261" >本人工作区</text>
+<text x="59" y="109" font-size="20" font-weight="485" text-anchor="start" fill="#43606b" >一个持续的对话入口</text>
+<text x="59" y="140" font-size="20" font-weight="485" text-anchor="start" fill="#43606b" >进展、日程、搜索和我的</text>
+<rect x="531" y="32" width="438" height="143" rx="17" fill="#eef4f6" stroke="#c9d9db" stroke-width="1.5"/>
+<text x="553" y="72" font-size="24" font-weight="720" text-anchor="start" fill="#315261" >后台事件与时钟</text>
+<text x="553" y="109" font-size="20" font-weight="485" text-anchor="start" fill="#43606b" >应用变化、提醒、低频检查</text>
+<text x="553" y="140" font-size="20" font-weight="485" text-anchor="start" fill="#43606b" >Inbox 先判断是否值得唤醒</text>
+<rect x="1025" y="32" width="438" height="143" rx="17" fill="#eef4f6" stroke="#c9d9db" stroke-width="1.5"/>
+<text x="1047" y="72" font-size="24" font-weight="720" text-anchor="start" fill="#315261" >已配对的本人私聊</text>
+<text x="1047" y="109" font-size="20" font-weight="485" text-anchor="start" fill="#43606b" >飞书  /  Telegram  /  微信 iLink</text>
+<text x="1047" y="140" font-size="20" font-weight="485" text-anchor="start" fill="#43606b" >仅原账号与指定提醒，不能远程审批</text>
+<path d="M256 176 V221" stroke="#315261" stroke-width="2.1" stroke-linejoin="round" fill="none" marker-start="url(#tip)" marker-end="url(#tip)"/>
+<path d="M750 176 V221" stroke="#315261" stroke-width="2.1" stroke-linejoin="round" fill="none" marker-start="url(#tip)" marker-end="url(#tip)"/>
+<path d="M1244 176 V221" stroke="#315261" stroke-width="2.1" stroke-linejoin="round" fill="none" marker-start="url(#tip)" marker-end="url(#tip)"/>
+<rect x="37" y="223" width="1426" height="207" rx="22" fill="#e5f5ef" stroke="#b7dacd" stroke-width="1.5"/>
+<text x="63" y="263" font-size="27" font-weight="760" text-anchor="start" fill="#04695e" >Mori  ·  长期理解与决策</text>
+<text x="1438" y="262" font-size="19" font-weight="550" text-anchor="end" fill="#04695e" >Python  /  每个工作区由一个调度者负责</text>
+<rect x="59" y="283" width="265" height="126" rx="17" fill="#fff" stroke="#c3e2d7" stroke-width="1.5"/>
+<text x="77" y="323" font-size="22" font-weight="720" text-anchor="start" fill="#04695e" >个人偏好</text>
+<text x="77" y="355" font-size="19" font-weight="485" text-anchor="start" fill="#43606b" >纠正、到期与遗忘</text>
+<text x="77" y="382" font-size="19" font-weight="485" text-anchor="start" fill="#43606b" >确认之后才长期使用</text>
+<rect x="338" y="283" width="265" height="126" rx="17" fill="#fff" stroke="#c3e2d7" stroke-width="1.5"/>
+<text x="356" y="323" font-size="22" font-weight="720" text-anchor="start" fill="#04695e" >事项关系</text>
+<text x="356" y="355" font-size="19" font-weight="485" text-anchor="start" fill="#43606b" >按人物、时间找依据</text>
+<text x="356" y="382" font-size="19" font-weight="485" text-anchor="start" fill="#43606b" >有歧义只问一次</text>
+<rect x="617" y="283" width="265" height="126" rx="17" fill="#fff" stroke="#c3e2d7" stroke-width="1.5"/>
+<text x="635" y="323" font-size="22" font-weight="720" text-anchor="start" fill="#04695e" >持续关注</text>
+<text x="635" y="355" font-size="19" font-weight="485" text-anchor="start" fill="#43606b" >提醒、订阅与补查</text>
+<text x="635" y="382" font-size="19" font-weight="485" text-anchor="start" fill="#43606b" >说明遗漏的区间</text>
+<rect x="896" y="283" width="265" height="126" rx="17" fill="#fff" stroke="#c3e2d7" stroke-width="1.5"/>
+<text x="914" y="323" font-size="22" font-weight="720" text-anchor="start" fill="#04695e" >打扰时机</text>
+<text x="914" y="355" font-size="19" font-weight="485" text-anchor="start" fill="#43606b" >静默、频次和期限</text>
+<text x="914" y="382" font-size="19" font-weight="485" text-anchor="start" fill="#43606b" >区分建议与承诺</text>
+<rect x="1175" y="283" width="265" height="126" rx="17" fill="#fff" stroke="#c3e2d7" stroke-width="1.5"/>
+<text x="1193" y="323" font-size="22" font-weight="720" text-anchor="start" fill="#04695e" >行动权限</text>
+<text x="1193" y="355" font-size="19" font-weight="485" text-anchor="start" fill="#43606b" >对象、版本与额度</text>
+<text x="1193" y="382" font-size="19" font-weight="485" text-anchor="start" fill="#43606b" >审批内容变化即失效</text>
+<path d="M236 432 V498" stroke="#315261" stroke-width="2.1" stroke-linejoin="round" fill="none" marker-start="url(#tip)" marker-end="url(#tip)"/>
+<path d="M750 432 V498" stroke="#315261" stroke-width="2.1" stroke-linejoin="round" fill="none" marker-start="url(#tip)" marker-end="url(#tip)"/>
+<path d="M1264 432 V498" stroke="#315261" stroke-width="2.1" stroke-linejoin="round" fill="none" marker-start="url(#tip)" marker-end="url(#tip)"/>
+<rect x="256" y="448" width="150" height="34" rx="16" fill="#eef4f6" stroke="#eef4f6" stroke-width="1.5"/>
+<text x="331" y="471" font-size="17" font-weight="670" text-anchor="middle" fill="#315261" >短时任务与回执</text>
+<rect x="770" y="448" width="150" height="34" rx="16" fill="#eef4f6" stroke="#eef4f6" stroke-width="1.5"/>
+<text x="845" y="471" font-size="17" font-weight="670" text-anchor="middle" fill="#315261" >能力与边界</text>
+<rect x="1284" y="448" width="150" height="34" rx="16" fill="#eef4f6" stroke="#eef4f6" stroke-width="1.5"/>
+<text x="1359" y="471" font-size="17" font-weight="670" text-anchor="middle" fill="#315261" >告知与反馈</text>
+<rect x="37" y="500" width="402" height="189" rx="17" fill="#eaf2ff" stroke="#c9d9db" stroke-width="1.5"/>
+<text x="59" y="540" font-size="24" font-weight="720" text-anchor="start" fill="#18488a" >Pi Agent Core 1.10.0</text>
+<text x="59" y="577" font-size="20" font-weight="485" text-anchor="start" fill="#43606b" >Node.js · 函数选择与结果续办</text>
+<text x="59" y="608" font-size="20" font-weight="485" text-anchor="start" fill="#43606b" >使用本次获准的上下文和工具</text>
+<text x="59" y="639" font-size="20" font-weight="485" text-anchor="start" fill="#43606b" >不保管长期记忆或系统凭据</text>
+<rect x="530" y="500" width="440" height="189" rx="17" fill="#e5f5ef" stroke="#c9d9db" stroke-width="1.5"/>
+<text x="552" y="540" font-size="24" font-weight="720" text-anchor="start" fill="#04695e" >Relay 执行网关</text>
+<text x="552" y="577" font-size="20" font-weight="485" text-anchor="start" fill="#43606b" >模型路由与预算  ·  工具注册和批准</text>
+<text x="552" y="608" font-size="20" font-weight="485" text-anchor="start" fill="#43606b" >每次执行前复查权限，执行后读回</text>
+<text x="552" y="639" font-size="20" font-weight="485" text-anchor="start" fill="#43606b" >中断按回执判断，结果未知停下核对</text>
+<rect x="1061" y="500" width="402" height="189" rx="17" fill="#eef4f6" stroke="#c9d9db" stroke-width="1.5"/>
+<text x="1083" y="540" font-size="24" font-weight="720" text-anchor="start" fill="#315261" >Outbox 交付</text>
+<text x="1083" y="577" font-size="20" font-weight="485" text-anchor="start" fill="#43606b" >进展、待确认、提醒与简报</text>
+<text x="1083" y="608" font-size="20" font-weight="485" text-anchor="start" fill="#43606b" >区分已执行、已发布、客户端显示</text>
+<text x="1083" y="639" font-size="20" font-weight="485" text-anchor="start" fill="#43606b" >投递未知时不自动重发</text>
+<path d="M441 600 H528" stroke="#315261" stroke-width="2.1" stroke-linejoin="round" fill="none" marker-start="url(#tip)" marker-end="url(#tip)"/>
+<text x="484" y="581" font-size="17" font-weight="600" text-anchor="middle" fill="#315261" >调用</text>
+<path d="M972 600 H1059" stroke="#315261" stroke-width="2.1" stroke-linejoin="round" fill="none" marker-end="url(#tip)"/>
+<text x="1015" y="581" font-size="17" font-weight="600" text-anchor="middle" fill="#315261" >回执</text>
+<path d="M750 691 V759" stroke="#315261" stroke-width="2.1" stroke-linejoin="round" fill="none" marker-start="url(#tip)" marker-end="url(#tip)"/>
+<path d="M172 759 H1328" stroke="#315261" stroke-width="2.1" stroke-linejoin="round" fill="none"/>
+<circle cx="750" cy="759" r="4.5" fill="#315261"/>
+<rect x="532" y="708" width="204" height="34" rx="16" fill="#eaf2ff" stroke="#eaf2ff" stroke-width="1.5"/>
+<text x="634" y="731" font-size="17" font-weight="670" text-anchor="middle" fill="#18488a" >授权范围内的请求与结果</text>
+<path d="M172 759 V792" stroke="#315261" stroke-width="2.1" stroke-linejoin="round" fill="none" marker-end="url(#tip)"/>
+<rect x="37" y="794" width="270" height="172" rx="17" fill="#eaf2ff" stroke="#c9d9db" stroke-width="1.5"/>
+<text x="55" y="834" font-size="23" font-weight="720" text-anchor="start" fill="#18488a" >本机模型</text>
+<text x="55" y="869" font-size="19" font-weight="485" text-anchor="start" fill="#43606b" >Qwen3-VL-2B</text>
+<text x="55" y="898" font-size="19" font-weight="485" text-anchor="start" fill="#43606b" >或本机文字服务</text>
+<text x="55" y="927" font-size="19" font-weight="485" text-anchor="start" fill="#43606b" >资料分析与本机规划</text>
+<path d="M461 759 V792" stroke="#315261" stroke-width="2.1" stroke-linejoin="round" fill="none" marker-end="url(#tip)"/>
+<rect x="326" y="794" width="270" height="172" rx="17" fill="#eaf2ff" stroke="#c9d9db" stroke-width="1.5"/>
+<text x="344" y="834" font-size="23" font-weight="720" text-anchor="start" fill="#18488a" >云端模型</text>
+<text x="344" y="869" font-size="19" font-weight="485" text-anchor="start" fill="#43606b" >首选 DeepSeek Flash</text>
+<text x="344" y="898" font-size="19" font-weight="485" text-anchor="start" fill="#43606b" >可选 GPT-4.1</text>
+<text x="344" y="927" font-size="19" font-weight="485" text-anchor="start" fill="#43606b" >文字与窗口分别授权</text>
+<path d="M750 759 V792" stroke="#315261" stroke-width="2.1" stroke-linejoin="round" fill="none" marker-end="url(#tip)"/>
+<rect x="615" y="794" width="270" height="172" rx="17" fill="#fff3df" stroke="#c9d9db" stroke-width="1.5"/>
+<text x="633" y="834" font-size="23" font-weight="720" text-anchor="start" fill="#8c5216" >应用与资料</text>
+<text x="633" y="869" font-size="19" font-weight="485" text-anchor="start" fill="#43606b" >飞书、邮件、日历</text>
+<text x="633" y="898" font-size="19" font-weight="485" text-anchor="start" fill="#43606b" >文件、网页、只读 MCP</text>
+<text x="633" y="927" font-size="19" font-weight="485" text-anchor="start" fill="#43606b" >预算与行程技能</text>
+<path d="M1039 759 V792" stroke="#315261" stroke-width="2.1" stroke-linejoin="round" fill="none" marker-end="url(#tip)"/>
+<rect x="904" y="794" width="270" height="172" rx="17" fill="#fff3df" stroke="#c9d9db" stroke-width="1.5"/>
+<text x="922" y="834" font-size="23" font-weight="720" text-anchor="start" fill="#8c5216" >Freefall 桌面桥</text>
+<text x="922" y="869" font-size="19" font-weight="485" text-anchor="start" fill="#43606b" >Planner 与 Swift</text>
+<text x="922" y="898" font-size="19" font-weight="485" text-anchor="start" fill="#43606b" >计算器、文本编辑</text>
+<text x="922" y="927" font-size="19" font-weight="485" text-anchor="start" fill="#43606b" >预览 PDF 仅本机读取</text>
+<path d="M1328 759 V792" stroke="#315261" stroke-width="2.1" stroke-linejoin="round" fill="none" marker-end="url(#tip)"/>
+<rect x="1193" y="794" width="270" height="172" rx="17" fill="#f3effe" stroke="#c9d9db" stroke-width="1.5"/>
+<text x="1211" y="834" font-size="23" font-weight="720" text-anchor="start" fill="#69489e" >外部 Agent</text>
+<text x="1211" y="869" font-size="19" font-weight="485" text-anchor="start" fill="#43606b" >DSH Worker  /  Codex</text>
+<text x="1211" y="898" font-size="19" font-weight="485" text-anchor="start" fill="#43606b" >其他已配置成员</text>
+<text x="1211" y="927" font-size="19" font-weight="485" text-anchor="start" fill="#43606b" >逐次确认交接原文</text>
+<path d="M1464 320 H1482 V1046 H1464" stroke="#315261" stroke-width="2.1" stroke-linejoin="round" fill="none" marker-start="url(#tip)" marker-end="url(#tip)" stroke-dasharray="6 5"/>
+<rect x="37" y="1001" width="1426" height="86" rx="16" fill="#eef4f6" stroke="#d1dfe2" stroke-width="1.5"/>
+<text x="61" y="1053" font-size="25" font-weight="720" text-anchor="start" fill="#315261" >SQLite  ·  工作区</text>
+<text x="334" y="1053" font-size="21" font-weight="530" text-anchor="start" fill="#315261" >偏好与版本     /     事项和来源引用     /     Ticket 与操作回执     /     Timer 与订阅     /     投递记录</text>
+</svg></figure><footer><span>实线表示调用或交付关系，虚线表示本机存储。可选连接需单独启用，三种私聊渠道仍待真实账号验收。</span><span>Relay · v4.0.0 &nbsp; / &nbsp; 2026-12-20</span></footer></main></body></html>

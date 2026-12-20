@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>先选运行方式，再开放需要的能力 · Relay v1.0.0</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#152f38;background:#f4f7f6;font:16px/1.6 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}main{margin:auto;padding:34px clamp(14px,3.5vw,66px);max-width:1750px}header,footer,.top{display:flex;gap:18px;justify-content:space-between;align-items:center;flex-wrap:wrap}header{align-items:flex-end;margin:22px 0 20px}h1{font-size:clamp(26px,2.65vw,43px);line-height:1.24;letter-spacing:-.03em;margin:0 0 10px}p{margin:0;color:#43606b;max-width:880px}.brand{display:flex;align-items:center;gap:12px;font-size:16px;font-weight:730;color:#04695e;letter-spacing:.075em}.mark{display:inline-block;border:2px solid #04695e;border-radius:50%;width:28px;height:28px;position:relative}.mark:after{content:"";position:absolute;inset:4px;border-radius:50% 50% 15% 50%;background:#04695e}nav{display:flex;gap:22px}a{font-size:15px;color:#04695e;text-underline-offset:4px}a:focus-visible{outline:3px solid #ad6d21;outline-offset:6px}.key{display:flex;gap:17px;align-items:center;flex-wrap:wrap;font-size:15px;color:#43606b}.key span:before{content:"";display:inline-block;width:10px;height:10px;background:var(--a);border-radius:3px;margin-right:7px}figure{margin:0;overflow:auto;border-radius:23px;border:1px solid #d9e4e2;background:white}svg{display:block;width:100%;height:auto;min-width:1100px}footer{margin-top:16px;color:#43606b;font-size:14px}.hint{display:none}@media(max-width:1180px){.hint{display:block;padding:0 0 8px;color:#526c70;font-size:14px}}@media print{@page{size:A3 landscape;margin:8mm}body{background:white}main{padding:0}svg{min-width:0;max-height:78vh}nav,.hint{display:none}figure{break-inside:avoid;border:0}header{margin-top:12px}h1{font-size:30px}}
+</style></head>
+<body><main><div class="top"><div class="brand"><i class="mark" aria-hidden="true"></i>RELAY &nbsp; / &nbsp; MORI &nbsp; 05</div><nav><a href="../docs/05-local-release-v1-0-0.md">配套说明</a><a href="../docs/00-version-history.md">全部版本</a></nav></div>
+<header><div><h1>先选运行方式，再开放需要的能力</h1><p>三个入口共用一套核心与数据格式。每个工作区独立保存个人数据，服务只监听这台电脑。</p></div><div class="key"></div></header>
+<div class="hint">小屏可横向滚动查看完整图。</div>
+<figure tabindex="0" aria-label="先选运行方式，再开放需要的能力"><svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title description" viewBox="0 0 1500 949">
+<title id="title">先选运行方式，再开放需要的能力</title><desc id="description">任选基础、文字或桌面入口，绑定一个本机工作区。模型和数据、工具和私聊、桌面权限分开确认。</desc>
+<defs><marker id="tip" markerWidth="8" markerHeight="8" refX="7.5" refY="4" viewBox="0 0 8 8" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8 L2 4 Z" fill="#315261"/></marker></defs>
+<text x="42" y="58" font-size="26" font-weight="750" text-anchor="start" fill="#152f38" >运行入口</text>
+<text x="583" y="58" font-size="26" font-weight="750" text-anchor="start" fill="#152f38" >本机服务</text>
+<text x="1090" y="58" font-size="26" font-weight="750" text-anchor="start" fill="#152f38" >由你逐项启用</text>
+<rect x="41" y="88" width="431" height="184" rx="17" fill="#eef4f6" stroke="#c9d9db" stroke-width="1.5"/>
+<text x="63" y="128" font-size="24" font-weight="720" text-anchor="start" fill="#315261" >基础版</text>
+<text x="63" y="161" font-size="20" font-weight="485" text-anchor="start" fill="#43606b" >Python 3.9+  ·  macOS / Linux</text>
+<text x="63" y="192" font-size="20" font-weight="485" text-anchor="start" fill="#43606b" >提醒、记忆、日程与本机事件</text>
+<text x="63" y="223" font-size="20" font-weight="485" text-anchor="start" fill="#43606b" >python3 -m relay --open</text>
+<path d="M474 180 H578" stroke="#315261" stroke-width="2.1" stroke-linejoin="round" fill="none" marker-end="url(#tip)"/>
+<rect x="41" y="306" width="431" height="184" rx="17" fill="#eaf2ff" stroke="#c9d9db" stroke-width="1.5"/>
+<text x="63" y="346" font-size="24" font-weight="720" text-anchor="start" fill="#18488a" >文字助理</text>
+<text x="63" y="379" font-size="20" font-weight="485" text-anchor="start" fill="#43606b" >基础版  +  Node.js  +  Pi</text>
+<text x="63" y="410" font-size="20" font-weight="485" text-anchor="start" fill="#43606b" >本机文字或获准云模型</text>
+<text x="63" y="441" font-size="20" font-weight="485" text-anchor="start" fill="#43606b" >python3 -m relay --agent</text>
+<path d="M474 398 H578" stroke="#315261" stroke-width="2.1" stroke-linejoin="round" fill="none" marker-end="url(#tip)"/>
+<rect x="41" y="524" width="431" height="184" rx="17" fill="#fff3df" stroke="#c9d9db" stroke-width="1.5"/>
+<text x="63" y="564" font-size="24" font-weight="720" text-anchor="start" fill="#8c5216" >桌面助理</text>
+<text x="63" y="597" font-size="20" font-weight="485" text-anchor="start" fill="#43606b" >Apple Silicon  ·  macOS 14+</text>
+<text x="63" y="628" font-size="20" font-weight="485" text-anchor="start" fill="#43606b" >Python 3.12 + Swift + 桌面组件</text>
+<text x="63" y="659" font-size="20" font-weight="485" text-anchor="start" fill="#43606b" >python3.12 -m relay --desktop</text>
+<path d="M474 616 H578" stroke="#315261" stroke-width="2.1" stroke-linejoin="round" fill="none" marker-end="url(#tip)"/>
+<rect x="1086" y="88" width="373" height="184" rx="17" fill="#fff" stroke="#c9d9db" stroke-width="1.5"/>
+<text x="1108" y="128" font-size="24" font-weight="720" text-anchor="start" fill="#04695e" >模型与数据</text>
+<text x="1108" y="161" font-size="19" font-weight="485" text-anchor="start" fill="#43606b" >本机模型地址或密钥引用</text>
+<text x="1108" y="192" font-size="19" font-weight="485" text-anchor="start" fill="#43606b" >本页文字、指定背景、窗口数据</text>
+<text x="1108" y="223" font-size="19" font-weight="485" text-anchor="start" fill="#43606b" >期限和费用按授权核对</text>
+<path d="M981 180 H1084" stroke="#315261" stroke-width="2.1" stroke-linejoin="round" fill="none" marker-start="url(#tip)" marker-end="url(#tip)"/>
+<rect x="1086" y="306" width="373" height="184" rx="17" fill="#fff" stroke="#c9d9db" stroke-width="1.5"/>
+<text x="1108" y="346" font-size="24" font-weight="720" text-anchor="start" fill="#04695e" >工具、资料与私聊</text>
+<text x="1108" y="379" font-size="19" font-weight="485" text-anchor="start" fill="#43606b" >文件夹、飞书、MCP、Agent</text>
+<text x="1108" y="410" font-size="19" font-weight="485" text-anchor="start" fill="#43606b" >原文、目标和写入内容分别确认</text>
+<text x="1108" y="441" font-size="19" font-weight="485" text-anchor="start" fill="#43606b" >手机只接收指定结果</text>
+<path d="M981 398 H1084" stroke="#315261" stroke-width="2.1" stroke-linejoin="round" fill="none" marker-start="url(#tip)" marker-end="url(#tip)"/>
+<rect x="1086" y="524" width="373" height="184" rx="17" fill="#fff" stroke="#c9d9db" stroke-width="1.5"/>
+<text x="1108" y="564" font-size="24" font-weight="720" text-anchor="start" fill="#04695e" >桌面与系统权限</text>
+<text x="1108" y="597" font-size="19" font-weight="485" text-anchor="start" fill="#43606b" >Freefall 只连接本机桌面桥</text>
+<text x="1108" y="628" font-size="19" font-weight="485" text-anchor="start" fill="#43606b" >原生程序校验焦点和锁屏</text>
+<text x="1108" y="659" font-size="19" font-weight="485" text-anchor="start" fill="#43606b" >撤权或中途接管立即停止</text>
+<path d="M981 616 H1084" stroke="#315261" stroke-width="2.1" stroke-linejoin="round" fill="none" marker-start="url(#tip)" marker-end="url(#tip)"/>
+<rect x="580" y="88" width="399" height="620" rx="23" fill="#e5f5ef" stroke="#bbdccc" stroke-width="1.5"/>
+<text x="607" y="137" font-size="30" font-weight="740" text-anchor="start" fill="#04695e" >Relay 工作区</text>
+<text x="607" y="178" font-size="21" font-weight="570" text-anchor="start" fill="#04695e" >127.0.0.1  ·  指定端口</text>
+<rect x="601" y="209" width="357" height="130" rx="17" fill="#fff" stroke="#c9d9db" stroke-width="1.5"/>
+<text x="623" y="249" font-size="22" font-weight="720" text-anchor="start" fill="#04695e" >一个调度者</text>
+<text x="623" y="281" font-size="19" font-weight="485" text-anchor="start" fill="#43606b" >同一工作区互斥</text>
+<text x="623" y="308" font-size="19" font-weight="485" text-anchor="start" fill="#43606b" >手动启动或本人登录启动</text>
+<rect x="601" y="359" width="357" height="130" rx="17" fill="#fff" stroke="#c9d9db" stroke-width="1.5"/>
+<text x="623" y="399" font-size="22" font-weight="720" text-anchor="start" fill="#04695e" >本地数据目录</text>
+<text x="623" y="431" font-size="19" font-weight="485" text-anchor="start" fill="#43606b" >持续保存记忆、关注和回执</text>
+<text x="623" y="458" font-size="19" font-weight="485" text-anchor="start" fill="#43606b" >默认 ~/.relay，试用另设目录</text>
+<rect x="601" y="509" width="357" height="166" rx="17" fill="#fff" stroke="#c9d9db" stroke-width="1.5"/>
+<text x="623" y="549" font-size="22" font-weight="720" text-anchor="start" fill="#04695e" >升级前先停写</text>
+<text x="623" y="581" font-size="19" font-weight="485" text-anchor="start" fill="#43606b" >备份 SQLite 并核对表计数</text>
+<text x="623" y="609" font-size="19" font-weight="485" text-anchor="start" fill="#43606b" >核对副本禁止运行调度器</text>
+<text x="623" y="637" font-size="19" font-weight="485" text-anchor="start" fill="#43606b" >文件与密钥另行保护</text>
+<rect x="46" y="743" width="196" height="34" rx="16" fill="#eef4f6" stroke="#eef4f6" stroke-width="1.5"/>
+<text x="144" y="766" font-size="17" font-weight="670" text-anchor="middle" fill="#315261" >选一种启动方式</text>
+<rect x="590" y="743" width="242" height="34" rx="16" fill="#e5f5ef" stroke="#e5f5ef" stroke-width="1.5"/>
+<text x="711" y="766" font-size="17" font-weight="670" text-anchor="middle" fill="#04695e" >--home 指定隔离目录</text>
+<rect x="1096" y="743" width="169" height="34" rx="16" fill="#eef4f6" stroke="#eef4f6" stroke-width="1.5"/>
+<text x="1180.5" y="766" font-size="17" font-weight="670" text-anchor="middle" fill="#315261" >可逐项关闭</text>
+<rect x="41" y="811" width="1418" height="99" rx="17" fill="#f7f9fc" stroke="#dae3ea" stroke-width="1.5"/>
+<text x="67" y="850" font-size="22" font-weight="710" text-anchor="start" fill="#18488a" >需要退回时</text>
+<text x="67" y="883" font-size="20" font-weight="500" text-anchor="start" fill="#43606b" >先停止新调用，核对未确认的写入和投递。可以只停桌面组件，继续使用文字、记忆与日程。保留撤权、遗忘与取消记录。</text>
+</svg></figure><footer><span>入口可以切换。安装桌面组件不会授予屏幕录制、辅助功能或云端传输权限。</span><span>Relay · v1.0.0 &nbsp; / &nbsp; 2026-12-20</span></footer></main></body></html>

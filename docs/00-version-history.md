@@ -1,12 +1,12 @@
 # Relay 文档与图版本记录
 
-**项目首要目标是让 Mori 成为理解一个人、能长期主动跟进的个人助理。** 正式桌面工作区已接入 Pi Agent Core。详见[产品目标与选型](#产品目标与选型)。
+**项目首要目标是让 Mori 成为理解一个人、能长期主动跟进的个人助理。** 正式桌面工作区已接入 Pi Agent Core。详见[产品目标与选型](#产品目标与选型)和 [Mori 开发路线](#mori-开发路线)。
 
 ## 当前架构
 
-**v3.1.0 · 2026-12-19 · 已完成三项真实联调，待人工验收**　[08 Mori、Pi 与 DeepSeek](08-autonomous-agent-v3-1-0.md) · [整体架构图](../diagrams/autonomous-agent-v3-1-0.html)
+**v4.0.0 · 2026-12-20 · 正式代码与技术验证，待本人体验验收**　[08 Mori 架构与验收](08-autonomous-agent-v4-0-0.md) · [整体架构图](../diagrams/autonomous-agent-v4-0-0.html)
 
-在 v3.0.0 的 Pi 执行循环上接入 DeepSeek 首选模型和 DSH 独立文字委托。验证了计算器、跨应用写入并回读、真实 DSH 交付。主模型、视觉规划与该委托共享本页 DeepSeek 预算。
+延续 Pi Agent Core，增加本机记忆筛选、授权背景、主动跟进、回执恢复、独立安装与本人私聊。按[开发路线](#mori-开发路线)登记十二个开发包的真实依赖、首测与复测结果。另见[当前整体交互](#当前整体交互)和[安装与恢复](#安装与恢复)。
 
 ## 文件基线
 
@@ -20,7 +20,7 @@
 | [02-core-mechanisms.md](02-core-mechanisms.md) | v0.2 | 2026-12-19 | 部分替代，见上文 | `4f8047389b41ac6809250abbab1cc6f167dbf1aa8aaeccc5302c877030a9f84a` |
 | [03-schedule-and-inbox.md](03-schedule-and-inbox.md) | v0.3 | 2026-12-19 | 沿用 | `f18e9a54c003ca143766d1b066020d9d98e43f0b23a6d65bbf81d7dff6dbdd4a` |
 | [04-persona.md](04-persona.md) | v0.5 | 2026-12-19 | 沿用 | `ed4b06fca0996209a3f68d20e9398de10801859a34d9d1dc3189936cc05571e0` |
-| [05-local-release.md](05-local-release.md) | 基线 | 2026-12-19 | 沿用 | `bf1a0cbb41fd30dec3c12c6061cc1f8ae01217e5bcce2c4b539e4146db233468` |
+| [05-local-release.md](05-local-release.md) | 基线 | 2026-12-19 | 历史说明，启动与接入由手册 v1.0.0 替代，旧成员配置供查阅 | `bf1a0cbb41fd30dec3c12c6061cc1f8ae01217e5bcce2c4b539e4146db233468` |
 | [06-frontend-standard.md](06-frontend-standard.md) | 基线 | 2026-12-19 | 沿用 | `11880090b6e3e4b955208043344304cf090f3c1d7fb0ca96d000c4adca2e799c` |
 | [07-conversation-proposal.md](07-conversation-proposal.md) | 基线 | 2026-12-19 | 沿用 | `138e05e3827af508ad0a1b2fd85a9e254d48cfde9b468bd4da8893747b9af742` |
 | [08-autonomous-agent-v1-0-0.md](08-autonomous-agent-v1-0-0.md) | v1.0.0 | 2026-12-19 | 历史架构，已由 v1.1.0 替代 | `68bf2a525a965e74769228382622d92dc7caf36296358f716d3009809190ff5d` |
@@ -50,14 +50,34 @@
 | [product-plan-v1-1-0.html](../diagrams/product-plan-v1-1-0.html) | v1.1.0 | 2026-12-19 | 当前目标与职责图，连接整体架构 | `2076c6b424743c6bf9f350c60b28d7f23396d499658fb28cd925267858417b89` |
 | [08-autonomous-agent-v3-0-0.md](08-autonomous-agent-v3-0-0.md) | v3.0.0 | 2026-12-19 | 历史架构，Pi 驱动单次任务，Relay 掌握记忆、主动跟进、权限与核验 | `9c0fa096d1974f0bf09feb713c5c6a0988f0d5060a79df218b984859fbda65e7` |
 | [autonomous-agent-v3-0-0.html](../diagrams/autonomous-agent-v3-0-0.html) | v3.0.0 | 2026-12-19 | 历史框架图，长期服务、执行进程、模型、应用和外部 Agent | `6f5bdf83e8bcb19d7ad77eaccb292f563dd13cca2450fe18f4844109e203ff8a` |
-| [08-autonomous-agent-v3-1-0.md](08-autonomous-agent-v3-1-0.md) | v3.1.0 | 2026-12-19 | 当前架构，DeepSeek 主模型、Pi 委托 DSH 和三项实测 | `325de343887d514ea06bfda848f479873969c5ae9fb9d958edec9079657e0955` |
-| [autonomous-agent-v3-1-0.html](../diagrams/autonomous-agent-v3-1-0.html) | v3.1.0 | 2026-12-19 | 当前框架图，云端规划、桌面核验与外部委托 | `a1411976ac2bc70311426db12233848f7d366e4144d65383d4827725d7abedee` |
+| [08-autonomous-agent-v3-1-0.md](08-autonomous-agent-v3-1-0.md) | v3.1.0 | 2026-12-19 | 历史架构，已由 v4.0.0 替代 | `325de343887d514ea06bfda848f479873969c5ae9fb9d958edec9079657e0955` |
+| [autonomous-agent-v3-1-0.html](../diagrams/autonomous-agent-v3-1-0.html) | v3.1.0 | 2026-12-19 | 历史框架图，已由 v4.0.0 替代 | `a1411976ac2bc70311426db12233848f7d366e4144d65383d4827725d7abedee` |
 | [09-personal-interaction-v2-1-0.md](09-personal-interaction-v2-1-0.md) | v2.1.0 | 2026-12-19 | 历史交互，主模型授权与 DSH 单次原文审批 | `ba27ee3770dfe7b0ee5c5ffa320d58071050025eb0ec666e99ce603fb543e12b` |
 | [personal-interaction-v2-1-0.html](../diagrams/personal-interaction-v2-1-0.html) | v2.1.0 | 2026-12-19 | 历史使用示意，单一入口与本页授权 | `e2f6fd1e834a5b19f085a3bd60bf5e956ad9ca51bb9976cbc56fbae9b3a7f466` |
 | [09-personal-interaction-v2-2-0.md](09-personal-interaction-v2-2-0.md) | v2.2.0 | 2026-12-19 | 交互评审稿，主界面与主动决定 | `734e82ecec1a0ef863f170393b861aebb6165f445a0233b6ac8ec1c3b1c8d71c` |
 | [personal-interaction-v2-2-0.html](../diagrams/personal-interaction-v2-2-0.html) | v2.2.0 | 2026-12-19 | 评审图，持续对话与四种查看方式 | `cb6cee025c7fb129fe1eaf3248918babdbb3229ff66c3abe552000e354dad5c7` |
-| [09-personal-interaction-live-v2-2-0.md](09-personal-interaction-live-v2-2-0.md) | v2.2.0 | 2026-12-19 | 当前交互，提醒绑定与已发布交付 | `28c488b88db855766c9f729738dfca2fb8c1892de266a10b56d1107a7328c327` |
-| [personal-interaction-live-v2-2-0.html](../diagrams/personal-interaction-live-v2-2-0.html) | v2.2.0 | 2026-12-19 | 正式界面关系图，侧栏与真实来源 | `a3fbc10b44922d2dec1ea0ca7258df1f0fbd08e4007db6c64f4d134c08c52cae` |
+| [09-personal-interaction-live-v2-2-0.md](09-personal-interaction-live-v2-2-0.md) | v2.2.0 | 2026-12-19 | 历史交互，已由 v2.3.0 替代 | `28c488b88db855766c9f729738dfca2fb8c1892de266a10b56d1107a7328c327` |
+| [personal-interaction-live-v2-2-0.html](../diagrams/personal-interaction-live-v2-2-0.html) | v2.2.0 | 2026-12-19 | 历史界面关系图，已由 v2.3.0 替代 | `a3fbc10b44922d2dec1ea0ca7258df1f0fbd08e4007db6c64f4d134c08c52cae` |
+| [11-mori-roadmap-v1-0-0.md](11-mori-roadmap-v1-0-0.md) | v1.0.0 | 2026-12-20 | 开发路线首版，五项目标、十二包实施与验收计划 | `6a7e3bcd7f6c45b388f4dad6efa7940290401295b07c250468800aba43d3a7d5` |
+| [mori-roadmap-v1-0-0.html](../diagrams/mori-roadmap-v1-0-0.html) | v1.0.0 | 2026-12-20 | 目标架构与分阶段开发包，设计稿 | `d0bd9abc254e838c8de1686870c0ceb5291bec06f1d385784cc1234886e888ab` |
+| [05-local-release-v1-0-0.md](05-local-release-v1-0-0.md) | v1.0.0 | 2026-12-20 | 当前手册，三种启动方式、独立安装与备份恢复 | `810768109d78d5dca114a3942a58e3f6b27d7e259a90be93b6716759bae9db65` |
+| [local-release-v1-0-0.html](../diagrams/local-release-v1-0-0.html) | v1.0.0 | 2026-12-20 | 安装与权限图，模型、接入范围及回退 | `395b8bdb0be8930d612ff95b00c47d277d9eb2b0cf0ec8f73bacadd136806ab9` |
+| [08-autonomous-agent-v4-0-0.md](08-autonomous-agent-v4-0-0.md) | v4.0.0 | 2026-12-20 | 当前架构，五项目标与十二个开发包的实施和验收 | `7199e83cc2031b095c0375278f8a69ab6ede278bd3dd49980b64d1be6cb68b62` |
+| [autonomous-agent-v4-0-0.html](../diagrams/autonomous-agent-v4-0-0.html) | v4.0.0 | 2026-12-20 | 当前框架图，持续入口、模型、工具、成员和工作区 | `ffcfd42efbba04c35c03315f7022ca31df66374b733debb8f5f64582d5f86fbd` |
+| [09-personal-interaction-live-v2-3-0.md](09-personal-interaction-live-v2-3-0.md) | v2.3.0 | 2026-12-20 | 当前交互，个人依据、主动建议、工具交付和私聊 | `f806fce10de5db5e91a12b2c9129ff09fda796d31a9266cf9e86e829ebd08110` |
+| [personal-interaction-live-v2-3-0.html](../diagrams/personal-interaction-live-v2-3-0.html) | v2.3.0 | 2026-12-20 | 当前界面关系图，统一入口、授权与结果 | `abc25c69dfb996e9447dea10ebf08fcee1318fbf53bf6b854c7f7743b2b7e612` |
+
+## 安装与恢复
+
+**v1.0.0 · 2026-12-20 · 正式使用说明**　[05 在自己的电脑上运行 Relay](05-local-release-v1-0-0.md) · [安装与权限图](../diagrams/local-release-v1-0-0.html)
+
+替代[原运维手册](05-local-release.md)的启动、模型接入、桌面组件与手机渠道说明。保留旧版作为配置参考。记录无相邻项目的安装、隔离试用、常驻、备份和故障回退。
+
+## Mori 开发路线
+
+**v1.0.0 · 2026-12-20 · 原始计划，已按包实施**　[11 开发方案](11-mori-roadmap-v1-0-0.md) · [目标架构与开发包地图](../diagrams/mori-roadmap-v1-0-0.html)
+
+基线是架构 v3.1.0 与交互 v2.2.0。保留评审时的十二包排期和放行门槛，完成情况与待验事项见[架构 v4.0.0](08-autonomous-agent-v4-0-0.md)和[交互 v2.3.0](09-personal-interaction-live-v2-3-0.md)。
 
 ## 产品目标与选型
 
@@ -70,6 +90,10 @@
 本版替代 01 v0.1 中的产品定位、首要目标、指标优先级及与本版冲突的内核说明。10 号评估 v1.2.0 中推荐的 Pi Agent Core 已正式选定，后续验证用于判断迁移质量和上线时机。当时正式版按 08 v2.0.0 架构运行。
 
 ## 历史架构
+
+**v3.1.0 · 2026-12-19 · 已由 v4.0.0 替代**　[08 Mori、Pi 与 DeepSeek](08-autonomous-agent-v3-1-0.md) · [整体架构图](../diagrams/autonomous-agent-v3-1-0.html)
+
+在 v3.0.0 的 Pi 执行循环上接入 DeepSeek 首选模型和 DSH 独立文字委托。验证了计算器、跨应用写入并回读、真实 DSH 交付。主模型、视觉规划与该委托共享本页 DeepSeek 预算。
 
 **v3.0.0 · 2026-12-19 · 已由 v3.1.0 替代**　[08 Mori 与 Pi Agent Core](08-autonomous-agent-v3-0-0.md) · [整体架构图](../diagrams/autonomous-agent-v3-0-0.html)
 
@@ -95,9 +119,9 @@ Pi Agent Core 1.10.0 替代 v2.0.0 的 Python 通用执行循环。个人理解�
 
 ## 当前整体交互
 
-**v2.2.0 · 2026-12-19 · 正式工作区已接入，待人工验收**　[09 持续对话与真实交付](09-personal-interaction-live-v2-2-0.md) · [界面关系图](../diagrams/personal-interaction-live-v2-2-0.html)
+**v2.3.0 · 2026-12-20 · 已接入正式代码，待人工验收**　[09 持续对话、跟进和交付](09-personal-interaction-live-v2-3-0.md) · [界面关系图](../diagrams/personal-interaction-live-v2-3-0.html)
 
-替代 v2.1.0。保留持续消息和按页授权，进展、日程、搜索和个人设置按需展开。加入指定日程的本地提醒联动、已核验的交付回读和逐条外部复核。原评审文件保持不变。
+替代 v2.2.0。沿用持续的 Mori 入口，补充记忆依据、更正与例外、主动关注、工具和文件的单次确认、私聊和权限撤销。真实账号和日常体验由本人验收。
 
 ## 交互评审稿
 
@@ -106,6 +130,10 @@ Pi Agent Core 1.10.0 替代 v2.0.0 的 Python 通用执行循环。个人理解�
 以行程变更和预算交付评估首页优先级、依据、撤销及外部复核。实施状态以上方正式版记录为准。原型 SHA-256 为 `0556c8bdbb0c08272ea07625a221655d96dd18508edf113e72d0bde904d1d07c`。
 
 ## 历史整体交互
+
+**v2.2.0 · 2026-12-19 · 已由 v2.3.0 替代**　[09 持续对话与真实交付](09-personal-interaction-live-v2-2-0.md) · [界面关系图](../diagrams/personal-interaction-live-v2-2-0.html)
+
+替代 v2.1.0。保留持续消息和按页授权，进展、日程、搜索和个人设置按需展开。加入指定日程的本地提醒联动、已核验的交付回读和逐条外部复核。原评审文件保持不变。
 
 **v2.1.0 · 2026-12-19 · 已由 v2.2.0 替代**　[09 Mori 与模型授权](09-personal-interaction-v2-1-0.md) · [使用方式图](../diagrams/personal-interaction-v2-1-0.html)
 

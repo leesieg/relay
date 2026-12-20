@@ -178,9 +178,9 @@ function inbox(){
      ${group==='external'&&ext.length?'<p class="note"><button class="btn sm" data-open="sources">如何接入事件源</button></p>':''}`);
 }
 function ideas(){
-  return page('提议','根据你的实际反馈提出，不会替你擅自开启自动提醒。',D.ideas.length?`<div class="ideas">${D.ideas.slice().reverse().map(i=>`<div class="idea ${i.status!=='open'?'taken':''}"><span class="from">来自收件箱反馈</span><b>${esc(i.title)}</b><p>${esc(i.reason)}</p>
+  return page('提议','根据你的实际反馈提出，不会替你擅自开启自动提醒。',Controls.proposalRow()+(D.ideas.length?`<div class="ideas">${D.ideas.slice().reverse().map(i=>`<div class="idea ${i.status!=='open'?'taken':''}"><span class="from">来自收件箱反馈</span><b>${esc(i.title)}</b><p>${esc(i.reason)}</p>
     ${i.status==='open'?`<div class="actions"><button class="btn pri sm" data-idea="${i.id}" data-choice="accept">启用规则</button><button class="btn sm" data-idea="${i.id}" data-choice="dismiss">不用</button></div>`:`<span>${i.status==='accept'?'已采纳':'已忽略'}</span>`}</div>`).join('')}</div>`:
-    `<div class="list">${blank('ideas','还没有待讨论的提议','在收件箱告诉 Mori 哪些事值得打扰你。有了反馈，它才会在这里提出规则。','<button class="text-link" data-nav="inbox">去收件箱 '+ico('chev')+'</button>')}</div>`);
+    `<div class="list">${blank('ideas','还没有待讨论的提议','在收件箱告诉 Mori 哪些事值得打扰你。有了反馈，它才会在这里提出规则。','<button class="text-link" data-nav="inbox">去收件箱 '+ico('chev')+'</button>')}</div>`));
 }
 function team(){
   const agents=Object.entries(D.agents),name=esc(D.settings.name);
@@ -199,7 +199,7 @@ function memory(){
   if(memTab==='instr')html=`<form id="instrForm">${field('希望成员如何回答？',`<textarea class="instr" id="instr" maxlength="2000" placeholder="例如：先写结论，再列出需要我决定的事。">${esc(D.settings.instructions)}</textarea>`)}<div class="actions"><button class="btn pri">保存指令</button></div></form><p class="note">指令进入下一次成员交接包，不能改变权限和打扰上限。</p>`;
   if(memTab==='rules')html=`<div class="list">${D.policies.map(r=>`<div class="item"><span class="ico">${ico('eye')}</span><div><b>${esc(r.source.replace(/^source:/,''))}</b><div class="d">${r.kind} · ${r.choice==='more'?'早点告诉我':'少打扰我'} · 已观察 ${r.seen} 次</div></div>
     <div class="seg">${[['off','关'],['observe','观察'],['auto','自动']].map(([k,l])=>`<button data-policy="${r.id}" data-mode="${k}" aria-pressed="${r.mode===k}">${l}</button>`).join('')}</div></div>`).join('')||blank('eye','还没有学到规则','对来信留下反馈后，Mori 会先观察新规则。只有你同意，才会自动执行。')}</div>${D.inbox.some(e=>e.feedback&&!e.learned)?'<div class="actions"><button class="btn sm" data-organize>现在整理反馈</button></div>':''}`;
-  if(memTab==='long')html=`<div class="actions"><input id="search" class="p-input" type="search" placeholder="搜索本地记忆" aria-label="搜索记忆" value="${esc(search)}"><button class="btn sm" data-open="memory">新建记忆</button></div><div class="list">${D.memory.slice().reverse().filter(m=>m.body.toLowerCase().includes(search.toLowerCase())).map(m=>`<button class="item flat-item" data-note="${m.id}"><span class="ico">${ico('memory')}</span><div>${esc(m.body)}<div class="d">${esc(m.source)} · ${stamp(m.created)}</div></div>${ico('chev')}</button>`).join('')||empty(search?'没有匹配的记忆。':'还没有记忆。你可以说「记住：周报先写结论」。')}</div>
+  if(memTab==='long')html=`<div class="actions"><input id="search" class="p-input" type="search" placeholder="搜索本地记忆" aria-label="搜索记忆" value="${esc(search)}"><button class="btn sm" data-open="memory">新建记忆</button></div><div class="list">${D.memory.slice().reverse().filter(m=>m.body.toLowerCase().includes(search.toLowerCase())).map(m=>`<button class="item flat-item" data-note="${m.id}"><span class="ico">${ico('memory')}</span><div>${esc(m.body)}<div class="d">${esc(m.source)} · ${stamp(m.created)}${m.expires?` · 有效至 ${stamp(m.expires)}`:''}</div></div>${ico('chev')}</button>`).join('')||empty(search?'没有匹配的记忆。':'还没有记忆。你可以说「记住：周报先写结论」。')}</div>
     <h2>已经告诉你的 <span>最近 12 条交付</span></h2><div class="list">${D.outbox.filter(o=>o.exit==='send'&&['result','alert'].includes(o.purpose)).slice(-12).reverse().map(o=>`<button class="item flat-item" data-event="${o.event}"><span class="tag">${stamp(o.published)}</span><span>${esc(o.body.slice(0,100))}</span></button>`).join('')||empty('有结果交付时，会把来源和时间记在这里。')}</div>`;
   if(memTab==='long')html+=`<h2>近期摘要 <span>仅保存在本机</span></h2><div class="list">${D.chunks.slice(-10).reverse().map(c=>`<div class="item"><span class="ico">${ico('chat')}</span><div class="prose">${esc(c.summary)}<div class="d">${stamp(c.created)} · 来源 #${c.first_event}–${c.last_event}</div></div></div>`).join('')||empty('整理后会在这里保留可溯源的对话摘录。')}</div>`;
   return page('记忆与偏好','留在你设备上的偏好、规则和指令。可以查看、修改，也可以让助理在对话里检索。',tabs+html);
@@ -251,7 +251,7 @@ function focusAnchor(el){
 function render(){
   const anchor=focusAnchor(document.activeElement);
   paintSide();paintMain();paintKernel();
-  if(modal&&!['follow','track','picker','connection','persona','memory','newfollow','prefs','action','dsh','windows','model','agenda','precheck'].includes(modal.kind)){
+  if(modal&&!['follow','track','picker','connection','persona','memory','newfollow','prefs','action','dsh','windows','model','agenda','precheck','scopeSource','proposal','addSkill','phonePair','phoneRoute','coldWatch'].includes(modal.kind)&&!(modal.kind==='phoneEntry'&&($('#phoneStart')?.matches(':focus-within')||$('#phoneStart [name=token]')?.value||$('#phoneStart [name=confirm]')?.checked))){
     repaintPanel();
   }else if(modal&&$('#activeTask'))$('#activeTask').innerHTML=Desk.live();
   if(anchor&&document.activeElement===document.body)$(anchor)?.focus({preventScroll:true});
@@ -260,7 +260,7 @@ let trail=[];
 function openSheet(kind,id,slot){
   if(!modal){
     trail=[];returnFocus=side?'#main [data-menu]':focusAnchor(document.activeElement);
-  }else if(['panel','week','delivery','evidence','turn','track','follow','privacy','member','chattools'].includes(modal.kind)){
+  }else if(['panel','week','delivery','evidence','turn','track','follow','privacy','member','chattools','tools','privateChannels','mySuggestions','scopeSource'].includes(modal.kind)){
     const earlier=trail.findIndex(h=>h.state.kind===kind&&h.state.id===id);
     if(earlier>=0)trail=trail.slice(0,earlier);
     else trail.push({state:modal,scroll:$('.sheet-b')?.scrollTop,focus:focusAnchor(document.activeElement)});
@@ -293,6 +293,7 @@ function repaintPanel(){
   }else if(focus)$(focus)?.focus({preventScroll:true});
 }
 function closeSheet(){
+  if($('#phoneStart [name=token]'))$('#phoneStart [name=token]').value='';
   if($('#cloudKey'))$('#cloudKey').value='';
   if($('#dshKey'))$('#dshKey').value='';
   trail=[];modal=null;$('#sheet').replaceChildren();$('#sheet').inert=true;$('#sheet').classList.remove('open');$('#scrim').classList.remove('open');$('#app').inert=false;
@@ -386,13 +387,22 @@ function windowChoices(m){
   </div>`;
 }
 
+function personalBackground(info){
+  const facts=D.personal?.background||[];
+  if(!facts.length)return '';
+  return `<details class="background-choice"><summary>可选 · 仅在相关时使用选定的个人背景</summary>
+    <p class="note">只将勾选的原话或偏好发给本页所选模型。默认不发送。修改或忘记后需重新选择，最多 12 条。</p>
+    <div style="max-height:16rem;overflow:auto">${facts.map((r,i)=>`<label class="model-choice"><input type="checkbox" name="background" value="${i}"><span>${r.kind==='note'?'偏好':'原话'} · ${esc(r.body)}</span></label>`).join('')}</div></details>`;
+}
 function modelSettings(info){
   const cloud=info.version!=='local', sending=modal?.id==='send';
+  modal.background=D.personal?.background||[];
   if(sending&&info.saved&&!cloud&&!modal.full){
     return `<form id="modelForm" class="first-use" autocomplete="off">
       <h3 class="result-title">本页使用 DeepSeek 吗？</h3>
       <p>发送本页的新消息、相关文字上下文、工具定义、计算结果和执行状态。附件和应用资料另行处理。</p>
       <input type="hidden" name="provider" value="saved">
+      ${personalBackground(info)}
       <label class="model-choice"><input name="visual" type="checkbox"><span>另外允许上传目标窗口的画面、控件、读数和测试文档内容。操作电脑还要单独确认。</span></label>
       <p class="note">闲置 ${Math.ceil(D.calculator.idle/60)} 分钟后失效。每次授权最多 48 次请求，预估上限 ¥2，以实际账单为准。DSH 单次确认，共用额度。</p>
       <div class="actions"><button class="btn pri" id="firstConsent">允许本页文字并发送</button><button type="button" class="btn" data-model-off>仅用本机并发送</button></div>
@@ -407,7 +417,9 @@ function modelSettings(info){
       ${field('模型服务',`<select class="p-input" name="provider">${options}</select>`)}
       <div id="cloudKeyBox" ${info.saved?'hidden':''}>${field('仅本页使用的 API Key',`<input id="cloudKey" type="password" class="p-input" autocomplete="off" spellcheck="false" maxlength="512" ${info.saved?'disabled':'required'}>`)}</div>
       <label class="model-choice"><input name="text" type="checkbox" required><span>允许向所选服务商发送此后本页的新消息、相关文字上下文、工具定义、计算结果和执行状态。</span></label>
+      ${personalBackground(info)}
       <label class="model-choice"><input name="visual" type="checkbox"><span>另允许发送目标窗口画面、控件、读数和 Relay 测试文档内容，供云端规划。桌面操作仍需单独授权。</span></label>
+      ${D.operations?.local?'<label class="model-choice"><input name="fallback" type="checkbox"><span>仅文字授权下，若本次第一条请求因额度不足未发送，允许本机接手问答和计算。已派发任务不切换。</span></label>':''}
       <p class="note">按量计费，每次授权最多 48 次请求。DeepSeek 预估上限 ¥2，OpenAI 预估上限 US$0.50。以实际账单为准。DSH 文字委托需另行批准，共用本页 DeepSeek 预算。保存设置不会调用模型。</p>
       <p class="note">仅本页有效，闲置 ${Math.ceil(D.calculator.idle/60)} 分钟后过期。更新会停止本页未完成的 Mori 任务。已发送的数据和完成的操作无法撤回。</p>
       <div class="actions"><button class="btn pri">${sending?'允许本页并发送':'允许本页使用云端'}</button>${!cloud?'<button type="button" class="btn" data-model-off>'+(sending?'仅用本机并发送':'本页仅用本机')+'</button>':''}</div>
@@ -422,6 +434,11 @@ async function setModel(form){
     const saved=provider.value==='saved';
     Object.assign(request,{provider:saved?'deepseek':provider.value,source:saved?'saved':'temporary',
       text:form.classList.contains("first-use")||text.checked,visual:visual.checked,key:saved?'':$('#cloudKey').value});
+    if(form.elements.fallback?.checked)request.fallback=true;
+    request.background=[...form.querySelectorAll('input[name=background]:checked')].map(el=>{
+      const {kind,ref,revision}=pane.background[+el.value];
+      return {kind,ref,revision};
+    });
     if($('#cloudKey'))$('#cloudKey').value='';
   }
   pane.saving=true;
@@ -440,7 +457,7 @@ async function setModel(form){
 function paintSheet(){
   if(!modal)return;
   const {kind,id}=modal;let title='',b='';
-  const custom=Desk.sheets(kind,id)||Personal.sheets(kind,id);
+  const custom=Controls.sheets(kind,id)||Desk.sheets(kind,id)||Personal.sheets(kind,id);
   if(kind==='precheck')modal.version=D.operations?.model?.version;
   if(custom){[title,b]=custom}
   else if(kind==='model'&&D.operations?.model){
@@ -466,7 +483,10 @@ function paintSheet(){
       ${Personal.watchOptions()}<p class="note" id="followHint">关闭网页不会影响提醒；本机服务需保持运行。</p><div class="actions"><button class="btn pri">登记跟进</button></div></form>`;
   }else if(kind==='memory'){
     const m=id&&byId('memory',id);title=m?'编辑记忆':'新建记忆';
-    b=`<form id="noteForm">${field('希望助理记住什么？',`<textarea class="p-input" name="body" required maxlength="4000">${esc(m?.body||'')}</textarea>`)}<button class="btn pri">保存记忆</button>${m?`<button type="button" class="btn" data-forget="${m.id}">忘记这条</button><p class="note">停止召回并撤下关联建议。原始对话、应用原文和已外发内容仍保留。</p>`:""}</form>`;
+    b=id&&!m?'<p class="note">偏好已到期或被删除。</p>':`<form id="noteForm" data-revision="${esc(m?.revision||'')}">${field('希望助理记住什么？',`<textarea class="p-input" name="body" required maxlength="4000">${esc(m?.body||'')}</textarea>`)}
+      ${field('有效至（选填）',`<input type="datetime-local" name="until" class="p-input" value="${m?.expires?localInput(new Date(m.expires*1000)):''}">`)}
+      <p class="note">留空会长期保留。设置期限后，Mori 到期自动忘记这条偏好，已登记的提醒仍会送达。</p>
+      <button class="btn pri">保存记忆</button>${m?`<button type="button" class="btn" data-forget="${m.id}" data-revision="${esc(m.revision)}">忘记这条</button><p class="note">停止召回并撤下关联建议。原始对话、应用原文和已外发内容仍保留。</p>`:""}</form>`;
   }else if(kind==='activity'){
     title=D.settings.name+' 在做什么';b=(D.tickets.length?D.tickets.slice().reverse().map(ticketBtn).join(''):empty('没有正在执行的任务。'))+
       '<h3>已登记的跟进</h3>'+D.follows.filter(f=>!['ended','cancelled'].includes(f.status)).map(f=>`<button class="act flat-item" data-follow="${f.id}">${ico('clock')}<div>${esc(f.title)}<div class="d">${stamp(f.due)}</div></div></button>`).join('');
@@ -554,10 +574,15 @@ document.addEventListener('change',e=>{
       attachment={name:f.name,body};paintMain();$('#input')?.focus()}).catch(()=>toast('无法读取，请选择 UTF-8 纯文本文件。'));
   }
   if(e.target.matches('.first-use [name=visual]'))$('#firstConsent').textContent=e.target.checked?'允许本页文字与窗口并发送':'允许本页文字并发送';
+  if(e.target.matches('#modelForm [name=visual]')){
+    const f=e.target.form.elements.fallback;
+    if(f){f.disabled=e.target.checked;if(f.disabled)f.checked=false}
+  }
   if(e.target.matches('#modelForm select')){
     const saved=e.target.value==='saved',input=$('#cloudKey');
     input.value='';input.disabled=saved;input.required=!saved;$('#cloudKeyBox').hidden=saved;
     $('#modelForm').elements.text.checked=$('#modelForm').elements.visual.checked=false;
+    for(const box of $('#modelForm').querySelectorAll('[name=background],[name=fallback]'))box.checked=box.disabled=false;
   }
   if(e.target.matches('#actionForm select')){
     const mail=e.target.value==='email';$('#mailFields').hidden=!mail;$('#prFields').hidden=mail;
@@ -570,7 +595,7 @@ document.addEventListener('submit',e=>{
   e.preventDefault();const f=e.target;
   if(f.id==='modelForm'){setModel(f);return}
   if(f.id==='dshForm'){dshAction('save');return}
-  if(Desk.submit(f))return;
+  if(Controls.submit(f)||Desk.submit(f))return;
   const data=Object.fromEntries(new FormData(f));
   Personal.submit(f.id,data);
   if(f.id==='chatForm'&&draft.trim())Personal.send({text:draft.trim(),...(quoteTo?{reply_to:quoteTo}:replyTo?{ticket:replyTo}:{}),...(attachment?{attachment}:{})});
@@ -578,7 +603,12 @@ document.addEventListener('submit',e=>{
   if(f.id==='actionForm'){act('chat',{mori:true,text:(data.kind==='email'?'准备发信：':'准备草稿 PR：')+data.title,external_action:data},()=>{Personal.click({home:''});toast('审批卡已生成，尚未提交')})}
   if(f.id==='prefsForm')act('settings',{limit:+data.limit},()=>{closeSheet();toast('已保存上限')});
   if(f.id==='instrForm')act('settings',{instructions:$('#instr').value},()=>{toast('指令已保存')});
-  if(f.id==='noteForm')act('memory',{...data,id:modal.id||null},()=>{closeSheet();toast('已保存记忆')});
+  if(f.id==='noteForm'){
+    const expires=data.until?Math.floor(+new Date(data.until)/1000):null;
+    if(data.until&&(!Number.isFinite(expires)||expires*1000<=Date.now()||localInput(new Date(expires*1000))!==data.until))
+      return toast('请填写有效的未来时间，或留空长期保留。');
+    act('memory',{body:data.body,id:modal.id||null,revision:f.dataset.revision,expires},()=>{backSheet();toast('已保存记忆')});
+  }
   if(f.id==='followForm'){const watch=data.kind==='watch',due=Math.floor(+new Date(data.date)/1000);
     act('chat',{mori:true,text:`${watch?'关注至':'提醒于'} ${data.date.replace('T',' ')}：${data.title}`,follow:{kind:watch?'watch':'reminder',due,title:data.title,app:watch?data.app:'',cadence:data.kind==='routine'?'weekdays':['daily','weekly','weekdays'].includes(data.kind)?data.kind:'',job:data.kind==='routine'?data.title:null}},()=>{closeSheet();toast('已登记到日程')})}
 });
@@ -587,7 +617,7 @@ document.addEventListener('click',e=>{
   if(side&&!e.target.closest('#side,[data-menu]')){toggleNav(false);return}
   const b=e.target.closest('button');if(!b||!D)return;const d=b.dataset;
   if('sheetBack' in d){backSheet();return}
-  if(Desk.click(d)||Personal.click(d))return;
+  if(Controls.click(d)||Desk.click(d)||Personal.click(d))return;
   if(d.nav){nav(d.nav);if(d.nav==='find')$('#findInput')?.focus()}
   else if('menu'in d||'closeNav'in d)toggleNav(!side);
   else if('close'in d)closeSheet();

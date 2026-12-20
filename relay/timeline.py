@@ -53,7 +53,7 @@ def pending_topic(engine, event):
 
 def overlapping(engine, data):
     """A terse revision can refer to either of two answers that arrived out of order."""
-    if (data.get("continuity")!="auto" or data.get("model_version","local")!="local"
+    if (data.get("continuity")!="auto"
             or not re.fullmatch(r"(?:请)?(?:再短一点|再短点|继续|展开说说|举个例子|换一种说法|改成表格)[吧呢？?。 ]*",
                                 data.get("text","").strip())):
         return None
@@ -129,7 +129,7 @@ def prepare(engine, request):
             elif (not CHANGE.search(body) and not SECRET.search(body) and
                   (FOLLOWUP.search(body) or re.match("再说|说得|简短点|缩短|补充|也写|能详细|换一种|说详细|举个例子|那我|那还",body))):
                 local = d.get("model_version","local")=="local"
-                if local and engine.get("learning") and any(
+                if engine.get("learning") and any(
                         c["topic"]==last["topic"] for c in engine.candidates()):
                     d["topic"] = last["topic"]
                 elif not local or engine.get("learning"):

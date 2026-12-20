@@ -11,11 +11,11 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import actions, timeline, workspace_proof
+from . import actions, timeline, workspace_proof, channels
 from .engine import Engine
 
 WEB = Path(__file__).with_name("web")
-ASSETS = {"/workspace.js": ("workspace.js","text/javascript"), "/personal.js": ("personal.js","text/javascript"), "/personal.css": ("personal.css","text/css"),
+ASSETS = {"/controls.js": ("controls.js","text/javascript"), "/workspace.js": ("workspace.js","text/javascript"), "/personal.js": ("personal.js","text/javascript"), "/personal.css": ("personal.css","text/css"),
           "/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
           "/calculator.js": ("calculator.js", "text/javascript"),
           "/conversation.js": ("conversation.js", "text/javascript"),
@@ -75,6 +75,8 @@ class Handler(BaseHTTPRequestHandler):
             engine = self.server.engine
             with engine.lock:
                 tag = f'"{self.server.session[:8]}-{engine.midnight()}-{engine.now//60}-{engine.db.total_changes}-{engine.dsh.revision}"'
+                if hasattr(engine,"mobile"):
+                    tag=tag[:-1]+f'-{engine.mobile.version}"'
                 if getattr(engine,"gateway",None):
                     page = getattr(engine.client,"page",None)
                     scope = engine.gateway.current(page)
@@ -99,10 +101,11 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.trusted():
             return self.respond(403, {"error": "拒绝跨站操作。"})
+        channel = self.path == "/api/channel-link"
         source = self.path == "/api/events"
         supplied = self.headers.get("Authorization", "") if source else self.headers.get("X-Relay-Session", "")
         expected = "Bearer " + self.server.source_token if source else self.server.session
-        if not hmac.compare_digest(supplied.encode(), expected.encode()):
+        if not channel and not hmac.compare_digest(supplied.encode(), expected.encode()):
             return self.respond(403, {"error": "凭据已失效，请刷新页面或检查事件源令牌。"})
         if self.headers.get_content_type() != "application/json":
             return self.respond(415, {"error": "仅接受 JSON。"})
@@ -114,6 +117,16 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(d, dict):
                 raise ValueError("需要 JSON 对象。")
             engine = self.server.engine
+            if self.path=="/api/channel-runtime":
+                from .mobile import manage
+                manage(self.server,d)
+                return self.respond(200,{"ok":True})
+            if channel:
+                try:
+                    reply=channels.handle(self.server,d,self.headers.get("X-Relay-Signature",""))
+                except PermissionError:
+                    return self.respond(403,{"error":"连接器授权已失效。请核对工作区和配对。"})
+                return self.respond(200,reply)
             if source:
                 with engine.tx():
                     engine.external(d)
@@ -182,7 +195,7 @@ def worker(engine, stop, tick=False):
         stop.wait(0.5 if not tick else 1)
 
 
-def serve(home, port, open_browser=False):
+def serve(home, port, open_browser=False, *, agent=False, credentials=None):
     home = Path(home).expanduser()
     preview=os.getenv("RELAY_PREVIEW_ORIGIN")
     if preview and not re.fullmatch(r"http://(?:127\.0\.0\.1|localhost):[1-9][0-9]{0,4}",preview):
@@ -199,15 +212,21 @@ def serve(home, port, open_browser=False):
                     webbrowser.open(f"http://127.0.0.1:{current}")
                     return
             raise SystemExit("这个数据目录已有 Relay 实例在运行。") from None
-        with ThreadingHTTPServer(("127.0.0.1", port), Handler) as server:
+        handler=Handler
+        if agent:
+            from .desktop import DesktopHandler
+            from .admin import startup
+            handler=DesktopHandler
+        with ThreadingHTTPServer(("127.0.0.1", port), handler) as server:
             server.preview_origin=preview
-            server.engine = Engine(home)
+            server.engine = startup(home,credentials or home) if agent else Engine(home)
             token = home / "source-token"
             if not token.exists():
                 token.write_text(secrets.token_urlsafe(32))
             server.source_token = token.read_text().strip()
             if len(server.source_token) < 32:
                 raise SystemExit("事件源令牌过短。请在本机配置至少 32 个随机字符。")
+            channels.setup(server,home)
             server.session = secrets.token_urlsafe(32)
             (home/"port").write_text(str(server.server_port))
             stop = threading.Event()
@@ -223,3 +242,5 @@ def serve(home, port, open_browser=False):
                 pass
             finally:
                 stop.set()
+                if hasattr(server.engine,"mobile"):
+                    server.engine.mobile.close()

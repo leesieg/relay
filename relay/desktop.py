@@ -33,7 +33,7 @@ class DesktopEngine(Engine):
 
     def available(self, agent):
         if agent == "freefall":
-            return True
+            return getattr(self.bridge,"desktop",True) is not False
         if agent == "local" and self.bridge.local_target:
             return not self.calculator_only
         return not self.isolated and super().available(agent)
@@ -48,7 +48,7 @@ class DesktopEngine(Engine):
     def list_windows(self):
         page = getattr(self.client, "page", None)
         with self.lock:
-            if not page or self.calculator_only or "freefall" in self.get("disabled"):
+            if not self.available("freefall") or not page or self.calculator_only or "freefall" in self.get("disabled"):
                 raise ValueError("窗口助手不可用，请在团队中启用。")
             epoch = self.grant.id if self.grant else 0
         listing = self.bridge.windows()

@@ -33,8 +33,8 @@ Relay 当前是本机单用户产品。默认助理名为 **Mori**（墨粒，�
 - 新增文档先想清楚放哪一层，不新建顶层目录；确需新增，先改本文件。
 - 原型和框架图必须离线可打开（不依赖 CDN / Google Fonts），字体用系统字体栈。
 - 过期方案不删，在文首标注 `> 已废弃：见 xx.md`，下一次大版本整理时清理。
-- `python3 -m relay` 启动基础服务。完整桌面版用 `python3 -m relay --desktop`，首次运行桌面版或全量测试前执行 `npm ci --prefix relay/pi --ignore-scripts`。`python3 -m unittest discover -s tests` 验证。仅监听回环地址，不自动部署。
-- 根目录 `Relay.command` 是 macOS 双击启动入口；`README.md` 只放快速开始，接入与运维细节放 `docs/05-local-release.md`。
+- `python3 -m relay` 启动基础服务。文字助理加 `--agent`。首次运行 Pi 或全量测试前执行 `npm ci --prefix relay/pi --ignore-scripts`。完整桌面版先在 macOS 安装选配资源，再用 `python3.12 -m relay --desktop`。`python3 -m unittest discover -s tests` 验证。仅监听回环地址，不自动部署。
+- 根目录 `Relay.command` 是 macOS 双击启动入口；`README.md` 只放快速开始，接入与运维细节放 `docs/05-local-release-v1-0-0.md`。
 - 默认数据在 `~/.relay/`，可用 `RELAY_HOME` 隔离；数据和凭据不进仓库。测试不读取个人数据库、不触发真实付费调用。用户历史不自动清理。
 
 ## 文档与图版本管理

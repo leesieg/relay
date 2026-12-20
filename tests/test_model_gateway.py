@@ -22,6 +22,47 @@ def completion(content="好的",call=None):
                 usage=dict(prompt_tokens=320,completion_tokens=10))
 
 
+class TurnTransportTests(unittest.TestCase):
+    def connection(self):
+        conn=Mock()
+        conn.sock.pending.return_value=0
+        resp=conn.getresponse.return_value
+        resp.isclosed.return_value=True
+        resp.status,resp.will_close=200,False
+        resp.read.return_value=b'{}'
+        return conn
+
+    def test_reuse_is_per_invocation_provider_and_ttl(self):
+        a,b,c,d=[self.connection() for _ in range(4)]
+        with patch.object(gw.http.client,"HTTPSConnection",side_effect=[a,b,c,d]) as build, \
+                patch.object(gw.select,"select",return_value=([],[],[])),patch.object(gw.time,"monotonic",return_value=1) as tick:
+            with gw.turn_transport():
+                for _ in range(2):
+                    gw.post(gw.PROVIDERS["deepseek"],"test",b"")
+                self.assertEqual(build.call_count,1)
+                gw.post(gw.PROVIDERS["openai"],"test",b"")
+                tick.return_value=16
+                gw.post(gw.PROVIDERS["deepseek"],"test",b"")
+                a.close.assert_called_once()
+                self.assertEqual(build.call_count,3)
+            b.close.assert_called_once()
+            c.close.assert_called_once()
+            gw.post(gw.PROVIDERS["deepseek"],"test",b"")
+            d.close.assert_called_once()
+
+    def test_failed_write_or_half_closed_connection_cannot_retry(self):
+        a,b=self.connection(),self.connection()
+        b.request.side_effect=OSError
+        with patch.object(gw.http.client,"HTTPSConnection",side_effect=[a,b]) as build, \
+                patch.object(gw.select,"select",return_value=([a.sock],[],[])),gw.turn_transport():
+            gw.post(gw.PROVIDERS["deepseek"],"test",b"")
+            self.assertRaisesRegex(ValueError,"未自动",gw.post,gw.PROVIDERS["deepseek"],"test",b"")
+            a.close.assert_called_once()
+            b.close.assert_called_once()
+            self.assertEqual(build.call_count,2)
+            self.assertEqual(b.request.call_count,1)
+
+
 class GatewayTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -188,6 +229,7 @@ class GatewayTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.work()
         self.assertEqual(self.engine.ticket(2)["stage"],"cancelled")
+        self.assertEqual(new.charged,320*2+10*8)
         self.assertNotIn(2,self.engine.actions)
         self.bridge.dispatch.assert_not_called()
         latest = self.enable()
@@ -195,6 +237,37 @@ class GatewayTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.chat("过期消息",latest)
         self.assertFalse(latest.key)
+
+    def test_optional_fallback_only_before_any_request_and_scoped_to_text(self):
+        for params in (dict(fallback=1),dict(fallback=True,visual=True)):
+            self.assertRaises(ValueError,self.enable,**params)
+        grant=self.enable(fallback=True)
+        grant.charged=grant.provider.limit
+        self.chat("算一下 10+6",grant)
+        self.bridge.receive.side_effect=[dict(ok=True,message=completion(call=("calculate",dict(expression="10+6")))["choices"][0]["message"]),
+                                         dict(ok=True,message=dict(role="assistant",content="16"))]
+        state=self.work()
+        self.assertIn("16",state["tickets"][-1]["result"])
+        self.post.assert_not_called()
+        self.assertEqual(grant.requests,0)
+        self.assertTrue(state["operations"]["usage"][1]["fallback"])
+        self.assertIsNone(state["operations"]["usage"][1]["currency"])
+        for c in self.bridge.dispatch.call_args_list:
+            self.assertTrue(all(t["function"]["name"] in ("answer","calculate") for t in c.kwargs["tools"]))
+
+    def test_optional_fallback_never_after_first_request_or_network_error(self):
+        for case in ("timeout","next"):
+            g=self.enable(version=self.gw.describe("first")["version"],fallback=True)
+            def provider(*args):
+                if case=="timeout":
+                    raise ValueError("网络中断")
+                g.requests=gw.MAX_STEPS
+                return completion(call=("calculate",dict(expression="3+6")))
+            self.post.side_effect=provider
+            self.chat("3+6",g)
+            with self.assertRaisesRegex(ValueError,"网络中断|预算"):
+                self.work()
+            self.bridge.dispatch.assert_not_called()
 
     def test_no_provider_fallback_on_failure_or_budget_limit(self):
         grant = self.enable()

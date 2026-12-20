@@ -6,7 +6,7 @@ import secrets
 import threading
 from .calendar_follow import CalendarFollow
 from datetime import datetime
-from . import feishu
+from . import feishu, watch
 
 
 def label_time(t):
@@ -94,12 +94,15 @@ class Links(CalendarFollow):
                     raise ValueError("先断开原账号，避免混用资料。")
             if app == "mail":
                 feishu.check_mail()
-            rows = feishu.agenda(self.now, 7) if observe else None
+            rows = (feishu.agenda(self.now,7,future_only=True) if d.get("future_only") is True else feishu.agenda(self.now, 7)) if observe else None
             if feishu.account(app)[0] != key:
                 raise ValueError("飞书身份已变化。")
             with self.tx():
                 if self.connection(app) != old:
                     raise ValueError("连接状态已改变，请重试。")
+                if old:
+                    from .toolbox import invalidate
+                    invalidate(self,"app:"+app,old["generation"])
                 self.q("INSERT OR REPLACE INTO connections VALUES(?,?,?,?,?,?,?,?)",
                        app, key, name, self.now + 3600 * age, self.now if observe else 0, "",
                        secrets.token_hex(16), int(observe))
@@ -113,6 +116,10 @@ class Links(CalendarFollow):
             return dict(ok=True)
         if op == "disconnect":
             with self.tx():
+                current=self.connection(app)
+                if current:
+                    from .toolbox import invalidate
+                    invalidate(self,"app:"+app,current["generation"])
                 if d.get("purge"):
                     self.purge_source(app)
                 for w in self.rows("SELECT follow FROM subscription WHERE app=?", app):
@@ -146,7 +153,7 @@ class Links(CalendarFollow):
         try:
             self.verify_account(c)
             if linked:
-                rows = feishu.group_documents(query.strip())
+                rows = (feishu.group_documents(query.strip(),limit=d["limit"]) if "limit" in d else feishu.group_documents(query.strip()))
             else:
                 rows = feishu.agenda(self.now, 7) if op == "refresh" else feishu.search(app, query.strip(), self.now)
             self.verify_account(c)
@@ -213,11 +220,11 @@ class Links(CalendarFollow):
         if not c or not c["observe"] or c["error"] or c["expires"] <= self.now or self.now-c["synced"] > 600:
             return []
         muted = {x["signature"] for x in self.rows("SELECT * FROM attention WHERE muted_until>?", self.now)}
-        return [x for x in suggestions(self.agenda, self.rows("SELECT * FROM memory ORDER BY id"), self.now)
+        return [x for x in suggestions(self.agenda,self.active_notes(),self.now)
                 if x["signature"] not in muted]
 
     def attend(self, d):
-        if d.get("op") in ("bind","adjust","keep","undo","unlink"):
+        if d.get("op") in ("bind","adjust","keep","undo","unlink","dismiss_related"):
             return self.calendar_decision(d)
         item = next((x for x in self.alerts() if x["signature"] == d.get("signature")), None)
         if not item or d.get("op") not in ("later", "dismiss", "remind"):
@@ -234,7 +241,7 @@ class Links(CalendarFollow):
                 c["error"] = "授权已过期，已停止读取。"
             elif c["observe"] and not c["error"] and (self.now - c["synced"] > 600 or not self.calendar_loaded):
                 c["error"] = "等待重新同步，暂不能判断冲突。"
-        return dict(connections=items, suggestions=self.alerts(),
+        return dict(connections=items, suggestions=self.alerts(),monitor=watch.state(self),
                     agenda=self.occurrences(), calendarLinks=self.calendar_changes(),
                     reminderRules=list(self.reminder_rules()),
                     watchFacts=self.rows("SELECT follow,event FROM watch_facts"),
@@ -255,6 +262,7 @@ class Links(CalendarFollow):
 
     def withdraw_watch(self, fid, why):
         # Published entries remain historical receipts. A pending digest can still be withdrawn.
+        self.q("UPDATE attention_windows SET handled=? WHERE follow=? AND handled IS NULL",self.now,fid)
         self.q("""UPDATE inbox SET reason=?,outcome='没说' WHERE follow=? AND kind='watch.hit'
                   AND id IN (SELECT event FROM outbox WHERE exit='digest' AND published IS NULL)""",why,fid)
         self.q("""UPDATE outbox SET exit='silent',reason=? WHERE exit='digest' AND published IS NULL
@@ -263,6 +271,10 @@ class Links(CalendarFollow):
     def reset_watch(self, fid, why):
         self.withdraw_watch(fid,why)
         self.q("DELETE FROM watch_facts WHERE follow=?",fid)
+        self.q("DELETE FROM watch_coverage WHERE follow=?",fid)
+        self.q("DELETE FROM weather_readings WHERE follow=?",fid)
+        self.q("DELETE FROM watch_versions WHERE follow=?",fid)
+        self.q("UPDATE weather_rules SET revision=?,last_known=NULL WHERE follow=?",secrets.token_hex(16),fid)
         self.q("""INSERT INTO watch_epochs VALUES(?,1)
                   ON CONFLICT(follow) DO UPDATE SET revision=revision+1""",fid)
 
@@ -322,7 +334,11 @@ class Links(CalendarFollow):
                 self.app_request(dict(app="calendar", op="refresh"))
             except ValueError:
                 pass  # app_request persists the failure for the connection screen.
+        watch.weather_tick(self)
         for w in watches:
+            with self.lock:
+                if not watch.ready(self,w):
+                    continue
             def active():
                 return self.one("""SELECT 1 FROM follows f JOIN subscription s ON s.follow=f.id
                     LEFT JOIN watch_epochs g ON g.follow=f.id
@@ -338,24 +354,22 @@ class Links(CalendarFollow):
                     if not active():
                         continue
                     self.connected(w["app"],c["generation"])
-                rows = feishu.search(w["app"],w["title"],self.now,groups_only=True)
+                def check():
+                    with self.lock:
+                        if not active():
+                            raise ValueError("关注已结束。")
+                        self.connected(w["app"],c["generation"])
+                rows,gap,cursor=watch.page_set(self,w,check)
                 self.verify_account(c)
                 with self.tx():
                     if not active():
                         continue
-                    self.connected(w["app"], c["generation"])
-                    seen = set(json.loads(w["previous"] or "[]"))
-                    for row in sorted(reversed(rows), key=lambda r:r["time"] or 0):
-                        digest = hashlib.sha256(row["token"].encode()).hexdigest()
-                        # The initial search establishes a baseline. Keep events since registration.
-                        if digest not in seen and (row["time"] >= w["created"] if row["time"] else w["previous"]):
-                            self.watch_update(w,"feishu",str(w["id"])+":"+digest,row["title"],
-                                              row["time"] or self.now,remote=True)
-                        seen.add(digest)
-                    self.q("UPDATE subscription SET previous=?,last=?,error='' WHERE follow=?",json.dumps(sorted(seen)),self.now,w["id"])
-                    self.q("UPDATE connections SET synced=?,error='' WHERE generation=?",self.now,c["generation"])
-            except ValueError as exc:
+                    self.connected(w["app"],c["generation"])
+                    watch.apply(self,w,rows,c,gap,cursor)
+            except (ValueError,KeyError,TypeError,OSError) as exc:
                 with self.tx():
                     if active():
-                        self.q("UPDATE subscription SET error=? WHERE follow=? AND error<>?",str(exc),w["id"],str(exc))
-                        self.withdraw_watch(w["id"],"来源暂时无法复核")
+                        message=str(exc) if type(exc) is ValueError else "本次来源响应无效，未确认覆盖范围。"
+                        current=self.connection(w["app"])
+                        watch.update(self,w,(current or {}).get("generation",""),failure=message)
+                        self.q("UPDATE subscription SET error=? WHERE follow=?",message,w["id"])

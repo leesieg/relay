@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>一个入口，四种查看方式 · Relay v2.3.0</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#152f38;background:#f4f7f6;font:16px/1.6 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}main{margin:auto;padding:34px clamp(14px,3.5vw,66px);max-width:1750px}header,footer,.top{display:flex;gap:18px;justify-content:space-between;align-items:center;flex-wrap:wrap}header{align-items:flex-end;margin:22px 0 20px}h1{font-size:clamp(26px,2.65vw,43px);line-height:1.24;letter-spacing:-.03em;margin:0 0 10px}p{margin:0;color:#43606b;max-width:880px}.brand{display:flex;align-items:center;gap:12px;font-size:16px;font-weight:730;color:#04695e;letter-spacing:.075em}.mark{display:inline-block;border:2px solid #04695e;border-radius:50%;width:28px;height:28px;position:relative}.mark:after{content:"";position:absolute;inset:4px;border-radius:50% 50% 15% 50%;background:#04695e}nav{display:flex;gap:22px}a{font-size:15px;color:#04695e;text-underline-offset:4px}a:focus-visible{outline:3px solid #ad6d21;outline-offset:6px}.key{display:flex;gap:17px;align-items:center;flex-wrap:wrap;font-size:15px;color:#43606b}.key span:before{content:"";display:inline-block;width:10px;height:10px;background:var(--a);border-radius:3px;margin-right:7px}figure{margin:0;overflow:auto;border-radius:23px;border:1px solid #d9e4e2;background:white}svg{display:block;width:100%;height:auto;min-width:1100px}footer{margin-top:16px;color:#43606b;font-size:14px}.hint{display:none}@media(max-width:1180px){.hint{display:block;padding:0 0 8px;color:#526c70;font-size:14px}}@media print{@page{size:A3 landscape;margin:8mm}body{background:white}main{padding:0}svg{min-width:0;max-height:78vh}nav,.hint{display:none}figure{break-inside:avoid;border:0}header{margin-top:12px}h1{font-size:30px}}
+</style></head>
+<body><main><div class="top"><div class="brand"><i class="mark" aria-hidden="true"></i>RELAY &nbsp; / &nbsp; MORI &nbsp; 09</div><nav><a href="../docs/09-personal-interaction-live-v2-3-0.md">配套说明</a><a href="../docs/00-version-history.md">全部版本</a></nav></div>
+<header><div><h1>一个入口，四种查看方式</h1><p>结果和需要本人决定的事项回到对话。进展、日程、搜索和我的，只在需要时打开。</p></div><div class="key"><span style="--a:#04695e">日常对话</span><span style="--a:#18488a">可核对交付</span><span style="--a:#8c5216">需要确认</span></div></header>
+<div class="hint">小屏可横向滚动查看完整图。</div>
+<figure tabindex="0" aria-label="一个入口，四种查看方式"><svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title description" viewBox="0 0 1500 978">
+<title id="title">一个入口，四种查看方式</title><desc id="description">左侧是同一条 Mori 对话里的四类内容，右侧是可查阅、控制或追溯它们的四个视图。连线表示常见的来回查看关系。</desc>
+<defs><marker id="tip" markerWidth="8" markerHeight="8" refX="7.5" refY="4" viewBox="0 0 8 8" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8 L2 4 Z" fill="#315261"/></marker></defs>
+<rect x="38" y="32" width="852" height="906" rx="26" fill="#f7fbfa" stroke="#c3dcd4" stroke-width="1.5"/>
+<text x="76" y="94" font-size="34" font-weight="740" text-anchor="start" fill="#04695e" >持续的 Mori 对话</text>
+<text x="76" y="134" font-size="21" font-weight="500" text-anchor="start" fill="#43606b" >换话题时直接说。只有两件事都合理时，才需要你选一次。</text>
+<rect x="706" y="68" width="144" height="34" rx="16" fill="#e5f5ef" stroke="#e5f5ef" stroke-width="1.5"/>
+<text x="778" y="91" font-size="17" font-weight="670" text-anchor="middle" fill="#04695e" >一直在这里</text>
+<text x="1007" y="93" font-size="29" font-weight="720" text-anchor="start" fill="#152f38" >按需展开的四个视图</text>
+<text x="1007" y="134" font-size="21" font-weight="500" text-anchor="start" fill="#43606b" >查看同一份事实，随时回到原处。</text>
+<rect x="73" y="175" width="783" height="157" rx="20" fill="#fff" stroke="#d5e4e1" stroke-width="1.5"/>
+<text x="98" y="220" font-size="19" font-weight="700" text-anchor="start" fill="#04695e" >提交任务</text>
+<text x="262" y="220" font-size="24" font-weight="740" text-anchor="start" fill="#04695e" >把个人目标说清楚</text>
+<text x="98" y="263" font-size="21" font-weight="500" text-anchor="start" fill="#43606b" >发文字，或用「＋」选一组资料、文件、当前引用。</text>
+<text x="98" y="297" font-size="21" font-weight="500" text-anchor="start" fill="#43606b" >本条可以不关联历史，后台不会额外传出背景。</text>
+<path d="M858 254 H1004" stroke="#315261" stroke-width="2.1" stroke-linejoin="round" fill="none" marker-start="url(#tip)" marker-end="url(#tip)"/>
+<rect x="1006" y="175" width="455" height="157" rx="17" fill="#fff" stroke="#c9d9db" stroke-width="1.5"/>
+<text x="1028" y="215" font-size="25" font-weight="720" text-anchor="start" fill="#04695e" >搜索</text>
+<text x="1028" y="254" font-size="20" font-weight="485" text-anchor="start" fill="#43606b" >按原话、标题或已交付结果找回</text>
+<text x="1028" y="285" font-size="20" font-weight="485" text-anchor="start" fill="#43606b" >从命中位置回到原始上下文</text>
+<rect x="73" y="362" width="783" height="157" rx="20" fill="#eaf2ff" stroke="#d5e4e1" stroke-width="1.5"/>
+<text x="98" y="407" font-size="19" font-weight="700" text-anchor="start" fill="#18488a" >回答与交付</text>
+<text x="262" y="407" font-size="24" font-weight="740" text-anchor="start" fill="#18488a" >直接看结果，再展开依据</text>
+<text x="98" y="450" font-size="21" font-weight="500" text-anchor="start" fill="#43606b" >数字来自哪条记录，文件是否读回，提醒有没有登记。</text>
+<text x="98" y="484" font-size="21" font-weight="500" text-anchor="start" fill="#43606b" >没做完的部分单独标明，进展里保留已经完成的步骤。</text>
+<path d="M858 441 H1004" stroke="#315261" stroke-width="2.1" stroke-linejoin="round" fill="none" marker-start="url(#tip)" marker-end="url(#tip)"/>
+<rect x="1006" y="362" width="455" height="157" rx="17" fill="#fff" stroke="#c9d9db" stroke-width="1.5"/>
+<text x="1028" y="402" font-size="25" font-weight="720" text-anchor="start" fill="#18488a" >进展</text>
+<text x="1028" y="441" font-size="20" font-weight="485" text-anchor="start" fill="#43606b" >查看进行中、待决定和已交付</text>
+<text x="1028" y="472" font-size="20" font-weight="485" text-anchor="start" fill="#43606b" >停止单项，核对文件和外部回报</text>
+<rect x="73" y="549" width="783" height="157" rx="20" fill="#fff3df" stroke="#d5e4e1" stroke-width="1.5"/>
+<text x="98" y="594" font-size="19" font-weight="700" text-anchor="start" fill="#8c5216" >等你决定</text>
+<text x="262" y="594" font-size="24" font-weight="740" text-anchor="start" fill="#8c5216" >要改什么，由你确认</text>
+<text x="98" y="637" font-size="21" font-weight="500" text-anchor="start" fill="#43606b" >执行前看目标、将要交出的内容、费用和有效期。</text>
+<text x="98" y="671" font-size="21" font-weight="500" text-anchor="start" fill="#43606b" >单次批准只对这份内容有效。撤回后可在进展里核对。</text>
+<path d="M858 628 H1004" stroke="#315261" stroke-width="2.1" stroke-linejoin="round" fill="none" marker-start="url(#tip)" marker-end="url(#tip)"/>
+<rect x="1006" y="549" width="455" height="157" rx="17" fill="#fff" stroke="#c9d9db" stroke-width="1.5"/>
+<text x="1028" y="589" font-size="25" font-weight="720" text-anchor="start" fill="#8c5216" >我的</text>
+<text x="1028" y="628" font-size="20" font-weight="485" text-anchor="start" fill="#43606b" >管理记忆、模型、工具与技能</text>
+<text x="1028" y="659" font-size="20" font-weight="485" text-anchor="start" fill="#43606b" >设置安静时段、应用与本人私聊</text>
+<rect x="73" y="736" width="783" height="157" rx="20" fill="#e5f5ef" stroke="#d5e4e1" stroke-width="1.5"/>
+<text x="98" y="781" font-size="19" font-weight="700" text-anchor="start" fill="#04695e" >主动跟进</text>
+<text x="262" y="781" font-size="24" font-weight="740" text-anchor="start" fill="#04695e" >有影响，再说一次</text>
+<text x="98" y="824" font-size="21" font-weight="500" text-anchor="start" fill="#43606b" >看到变化、影响、依据和最晚决定时间。</text>
+<text x="98" y="858" font-size="21" font-weight="500" text-anchor="start" fill="#43606b" >可以同意、维持原安排，或只结束其中一项关注。</text>
+<path d="M858 815 H1004" stroke="#315261" stroke-width="2.1" stroke-linejoin="round" fill="none" marker-start="url(#tip)" marker-end="url(#tip)"/>
+<rect x="1006" y="736" width="455" height="157" rx="17" fill="#fff" stroke="#c9d9db" stroke-width="1.5"/>
+<text x="1028" y="776" font-size="25" font-weight="720" text-anchor="start" fill="#04695e" >日程</text>
+<text x="1028" y="815" font-size="20" font-weight="485" text-anchor="start" fill="#43606b" >查看本机提醒、日历和关注</text>
+<text x="1028" y="846" font-size="20" font-weight="485" text-anchor="start" fill="#43606b" >按实际变化调整，保留撤销入口</text>
+<text x="76" y="921" font-size="18" font-weight="500" text-anchor="start" fill="#43606b" >不展示切换模式或新建对话。个人信息和后台进度随任务保留。</text>
+</svg></figure><footer><span>这是交互关系图。示例描述能力和权限范围，实际页面由本人手动验收。</span><span>Relay · v2.3.0 &nbsp; / &nbsp; 2026-12-20</span></footer></main></body></html>

@@ -37,6 +37,24 @@ CREATE TABLE IF NOT EXISTS outbox_refs (
 CREATE TABLE IF NOT EXISTS memory (
  id INTEGER PRIMARY KEY, body TEXT NOT NULL, created INTEGER NOT NULL, source TEXT NOT NULL
 );
+
+-- Each revision is unguessable and survives restart. Retired facts keep no copy of the text.
+CREATE TABLE IF NOT EXISTS memory_versions(
+  revision TEXT PRIMARY KEY, note INTEGER NOT NULL, changed INTEGER NOT NULL,
+  expires INTEGER, retired INTEGER
+);
+CREATE UNIQUE INDEX IF NOT EXISTS active_memory ON memory_versions(note) WHERE retired IS NULL;
+CREATE INDEX IF NOT EXISTS expiring_memory ON memory_versions(expires) WHERE retired IS NULL AND expires IS NOT NULL;
+INSERT OR IGNORE INTO memory_versions(revision,note,changed)
+  SELECT lower(hex(randomblob(16))),id,created FROM memory;
+CREATE TABLE IF NOT EXISTS context_refs(
+  event INTEGER REFERENCES inbox(id), kind TEXT NOT NULL, ref INTEGER NOT NULL,
+  revision TEXT NOT NULL, destination TEXT NOT NULL,
+  PRIMARY KEY(event,kind,ref)
+);
+CREATE INDEX IF NOT EXISTS context_origin ON context_refs(kind,ref);
+CREATE TABLE IF NOT EXISTS invalid_context(event INTEGER PRIMARY KEY, reason TEXT NOT NULL);
+
 CREATE TABLE IF NOT EXISTS policies (
  id INTEGER PRIMARY KEY, source TEXT NOT NULL, kind TEXT NOT NULL, choice TEXT NOT NULL,
  mode TEXT NOT NULL DEFAULT 'observe', seen INTEGER NOT NULL DEFAULT 0, UNIQUE(source,kind)
@@ -116,3 +134,116 @@ CREATE TABLE IF NOT EXISTS desktop_receipts (
 CREATE TABLE IF NOT EXISTS delivery_reviews (
  event INTEGER PRIMARY KEY REFERENCES inbox(id), delivery INTEGER NOT NULL REFERENCES outbox(id)
 );
+
+-- The logical step survives both a new Pi process and a new delivery attempt.
+CREATE TABLE IF NOT EXISTS tool_steps (
+  id TEXT PRIMARY KEY, ticket INTEGER NOT NULL REFERENCES tickets(id), step INTEGER NOT NULL,
+  name TEXT NOT NULL, version TEXT NOT NULL, effect TEXT NOT NULL, target TEXT NOT NULL,
+  fingerprint TEXT NOT NULL, state TEXT NOT NULL, created INTEGER NOT NULL, updated INTEGER NOT NULL,
+  approval INTEGER REFERENCES inbox(id), evidence TEXT, delivery INTEGER REFERENCES outbox(id),
+  UNIQUE(ticket,step)
+);
+CREATE INDEX IF NOT EXISTS step_progress ON tool_steps(state,ticket);
+CREATE TABLE IF NOT EXISTS pending_delivery (
+  ticket INTEGER PRIMARY KEY REFERENCES tickets(id), attempt INTEGER NOT NULL, result TEXT NOT NULL,
+  created INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS tool_connections (
+  kind TEXT PRIMARY KEY, revision TEXT NOT NULL, data TEXT NOT NULL, created INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS tool_switches (
+  name TEXT PRIMARY KEY, enabled INTEGER NOT NULL, revision INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS pending_proofs (
+  ticket INTEGER PRIMARY KEY REFERENCES pending_delivery(ticket) ON DELETE CASCADE,
+  event INTEGER NOT NULL REFERENCES inbox(id), versions TEXT NOT NULL, readback TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS tool_origins (
+  event INTEGER NOT NULL REFERENCES inbox(id), kind TEXT NOT NULL, revision TEXT NOT NULL,
+  PRIMARY KEY(event,kind)
+);
+CREATE TABLE IF NOT EXISTS tool_decisions (
+  review INTEGER PRIMARY KEY REFERENCES reviews(event), step TEXT NOT NULL UNIQUE REFERENCES tool_steps(id),
+  snapshot TEXT NOT NULL, expires INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS skills (
+  name TEXT PRIMARY KEY, revision TEXT NOT NULL, manifest TEXT NOT NULL, enabled INTEGER NOT NULL,
+  installed INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS child_checks (
+  id TEXT PRIMARY KEY, ticket INTEGER REFERENCES tickets(id), step TEXT REFERENCES tool_steps(id),
+  skill TEXT NOT NULL, role TEXT NOT NULL, state TEXT NOT NULL, basis TEXT NOT NULL,
+  started INTEGER NOT NULL, deadline INTEGER NOT NULL, updated INTEGER, outcome TEXT,
+  UNIQUE(step,role)
+);
+
+-- Time and coverage are properties of follows. No account or provider secrets in checkpoints.
+CREATE TABLE IF NOT EXISTS timer_clock (
+  follow INTEGER PRIMARY KEY REFERENCES follows(id), timezone TEXT NOT NULL, local_clock TEXT NOT NULL,
+  weekday INTEGER NOT NULL, checked INTEGER, delivered INTEGER, missed INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS timer_issues (
+  follow INTEGER PRIMARY KEY REFERENCES timer_clock(follow), anchor INTEGER NOT NULL,
+  observed INTEGER NOT NULL, recheck INTEGER NOT NULL, problem TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS watch_coverage (
+  follow INTEGER PRIMARY KEY REFERENCES follows(id), generation TEXT NOT NULL,
+  checked INTEGER, covered_from INTEGER, covered_to INTEGER, next_check INTEGER,
+  failures INTEGER NOT NULL DEFAULT 0, gap INTEGER, problem TEXT, count INTEGER DEFAULT 0, cursor TEXT
+);
+CREATE TABLE IF NOT EXISTS watch_versions (
+  follow INTEGER REFERENCES follows(id), identity TEXT, version TEXT NOT NULL,
+  stamp INTEGER NOT NULL, state TEXT NOT NULL, serial INTEGER NOT NULL, PRIMARY KEY(follow,identity)
+);
+CREATE TABLE IF NOT EXISTS weather_rules (
+  follow INTEGER PRIMARY KEY REFERENCES follows(id), place TEXT NOT NULL, threshold REAL NOT NULL,
+  via TEXT NOT NULL, last_known TEXT, last_alert TEXT, revision TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS weather_readings (
+  follow INTEGER PRIMARY KEY REFERENCES weather_rules(follow) ON DELETE CASCADE,
+  night TEXT NOT NULL, low REAL NOT NULL, checked INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS missed_checks (
+  follow INTEGER NOT NULL REFERENCES follows(id), start INTEGER NOT NULL, end INTEGER NOT NULL,
+  reason TEXT NOT NULL, PRIMARY KEY(follow,start)
+);
+CREATE TABLE IF NOT EXISTS attention_windows (
+  notice INTEGER PRIMARY KEY REFERENCES outbox(id), follow INTEGER REFERENCES follows(id),
+  version TEXT NOT NULL, deadline INTEGER NOT NULL, exception INTEGER NOT NULL, handled INTEGER
+);
+CREATE TABLE IF NOT EXISTS suggestion_sources (
+  event INTEGER PRIMARY KEY REFERENCES inbox(id), enabled INTEGER NOT NULL, captured INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS suggestions (
+  id INTEGER PRIMARY KEY, event INTEGER NOT NULL REFERENCES inbox(id), kind TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending', created INTEGER NOT NULL, expires INTEGER NOT NULL,
+  revision TEXT NOT NULL, note INTEGER, follow INTEGER, conflict INTEGER, UNIQUE(event,kind)
+);
+CREATE TABLE IF NOT EXISTS muted_suggestions(
+  kind TEXT PRIMARY KEY, until_at INTEGER NOT NULL
+);
+
+
+
+
+-- A re-pair creates a new generation. Old callbacks never target it.
+CREATE TABLE IF NOT EXISTS channel_pairs(
+ id INTEGER PRIMARY KEY, kind TEXT NOT NULL, account TEXT NOT NULL, owner TEXT NOT NULL,
+ created INTEGER NOT NULL, revoked INTEGER, seen INTEGER
+);
+CREATE UNIQUE INDEX IF NOT EXISTS channel_live ON channel_pairs(kind,account) WHERE revoked IS NULL;
+CREATE TABLE IF NOT EXISTS channel_messages(
+ event INTEGER PRIMARY KEY REFERENCES inbox(id), pair INTEGER REFERENCES channel_pairs(id),
+ original TEXT UNIQUE NOT NULL, ticket INTEGER UNIQUE REFERENCES tickets(id)
+);
+CREATE TABLE IF NOT EXISTS channel_routes(
+ follow INTEGER PRIMARY KEY REFERENCES follows(id), pair INTEGER REFERENCES channel_pairs(id),
+ title TEXT NOT NULL, created INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS channel_delivery(
+ id INTEGER PRIMARY KEY, pair INTEGER NOT NULL REFERENCES channel_pairs(id), outbox INTEGER UNIQUE REFERENCES outbox(id),
+ follow INTEGER REFERENCES follows(id), state TEXT NOT NULL, updated INTEGER NOT NULL, token TEXT, expires INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS channel_outgoing ON channel_delivery(pair,state,id);
+CREATE TABLE IF NOT EXISTS channel_proofs(nonce TEXT PRIMARY KEY, expires INTEGER NOT NULL);

@@ -6,6 +6,7 @@ __pycache__/
 .relay/
 *.sqlite3*
 source-token
+channel-token
 service.lock
 bridge-*.lock
 *.pem

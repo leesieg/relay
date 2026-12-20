@@ -68,8 +68,10 @@ def stamp(v):
         return 0
 
 
-def agenda(now, days=1):
-    start = datetime.fromtimestamp(now).replace(hour=0, minute=0, second=0, microsecond=0)
+def agenda(now, days=1, *, future_only=False):
+    start = datetime.fromtimestamp(now)
+    if not future_only:
+        start=start.replace(hour=0, minute=0, second=0, microsecond=0)
     data = run("calendar", "+agenda", "--start", start.astimezone().isoformat(),
                "--end", (start + timedelta(days=days)).astimezone().isoformat(),
                "--format", "json", "--as", "user")["data"]
@@ -94,7 +96,14 @@ def agenda(now, days=1):
     return sorted(events, key=lambda x: x["start"])
 
 
-def search(app, query, now, size=8, *, groups_only=False):
+class SearchPage(list):
+    def __init__(self,rows,*,cursor=None,incomplete=False):
+        super().__init__(rows)
+        self.cursor=cursor
+        self.incomplete=incomplete
+
+
+def search(app, query, now, size=8, *, groups_only=False,cursor=None):
     if app == "calendar":
         return [dict(title=e["title"], time=e["start"], content="至 " + datetime.fromtimestamp(e["end"]).strftime("%m-%d %H:%M"))
                 for e in agenda(now) if query in e["title"]][:size]
@@ -102,8 +111,8 @@ def search(app, query, now, size=8, *, groups_only=False):
         opts = ["--query", query] if query else ["--filter", '{"folder":"INBOX"}']
         data = run("mail", "+triage", "--max", str(size), "--format", "json", "--as", "user", *opts)["data"]
         rows = data if isinstance(data, list) else data.get("messages", data.get("items", []))
-        return [dict(title=clean(m.get("subject")) or "无主题", token=m["message_id"],
-                     time=stamp(m.get("date") or m.get("internal_date"))) for m in rows]
+        return SearchPage([dict(title=clean(m.get("subject")) or "无主题", token=m["message_id"],
+                     time=stamp(m.get("date") or m.get("internal_date"))) for m in rows],incomplete=len(rows)>=size)
     if not query:
         raise ValueError("输入关键词，只查与这件事有关的资料。")
     if app == "docs":
@@ -117,12 +126,25 @@ def search(app, query, now, size=8, *, groups_only=False):
     params = dict(query=query)
     if groups_only:
         params["filter"] = {"chat_type":"group"}
-    data = run("api", "POST", "/open-apis/im/v1/messages/search", "--params", json.dumps(dict(page_size=size)),
+    params_page=dict(page_size=size)
+    if cursor:
+        params_page["page_token"]=cursor
+    data = run("api", "POST", "/open-apis/im/v1/messages/search", "--params", json.dumps(params_page),
                "--data", json.dumps(params), "--as", "user")["data"]
-    return [dict(title=clean(item.get("display_info"))[:110] or "消息", time=stamp(meta.get("create_time")),
+    items=data.get("items",[])
+    if not isinstance(items,list):
+        raise ValueError("无法核验消息分页。")
+    selected=[dict(title=clean(item.get("display_info"))[:110] or "消息",
+                 time=stamp(meta.get("update_time") or meta.get("create_time")),
+                 withdrawn=bool(meta.get("deleted") or item.get("deleted") or meta.get("recalled")),
+                 version=meta.get("update_time"),
                  token=meta.get("message_id") or item["id"]) for item in data.get("items", [])
             if (meta := item.get("meta_data")) and (not groups_only or
                 meta.get("is_p2p_chat") is False and meta.get("chat_id"))]
+    more=data.get("has_more")
+    token=data.get("page_token") or data.get("next_page_token")
+    return SearchPage(selected,cursor=token if more is not False else None,
+                      incomplete=bool(not token and (more or more is None and len(items)>=size)))
 
 
 def read(app, row):
@@ -154,10 +176,12 @@ DOC_LINK = re.compile(r"(?<![a-z0-9/:?=&])https://(?:[a-z0-9-]+\.)+(?:feishu\.cn
                       r"/docx/([a-z0-9]{10,80})(?![a-z0-9_/-])(?:\?[^\s<>，。]*)?", re.I)
 
 
-def group_documents(query):
+def group_documents(query, *, limit=5):
+    if type(limit) is not int or not 1<=limit<=5:
+        raise ValueError("消息条数无效。")
     params = dict(query=query or "feishu.cn/docx/",
                   filter=dict(chat_type="group", include_attachment_types=["link"], sender_type="user"))
-    data = run("api", "POST", "/open-apis/im/v1/messages/search", "--params", '{"page_size":5}',
+    data = run("api", "POST", "/open-apis/im/v1/messages/search", "--params", json.dumps({"page_size":limit},separators=(",",":")),
                "--data", json.dumps(params), "--as", "user")["data"]
     rows = []
     for item in data.get("items", []):
@@ -171,7 +195,7 @@ def group_documents(query):
         rows.append(dict(title=re.sub(r"\S*/docx/\S+", "《所引文档》", title)[:110],
                          time=stamp(meta.get("create_time")), chat=meta["chat_id"],
                          token=meta.get("message_id") or item["id"]))
-    return rows
+    return rows[:limit]
 
 
 def group_reference(row):
