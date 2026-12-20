@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 264" width="1200" height="264" role="img" aria-labelledby="title desc">
+  <title id="title">Relay · Local-first personal agent</title>
+  <desc id="desc">Mori 头顶的琥珀色信标亮起。一条青色细线将文档、时钟和日历连在一起。</desc>
+  <defs>
+    <pattern id="paper" width="18" height="18" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.05" fill="#175851" opacity=".15"/>
+    </pattern>
+    <linearGradient id="ink" x1="0" y1="0" x2=".25" y2="1">
+      <stop stop-color="#383935"/>
+      <stop offset=".7" stop-color="#1e1e1c"/>
+      <stop offset="1" stop-color="#101110"/>
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop stop-color="#f4ac5c" stop-opacity=".56"/>
+      <stop offset="1" stop-color="#f4ac5c" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="sheet"><rect width="1200" height="264" rx="22"/></clipPath>
+  </defs>
+  <g clip-path="url(#sheet)">
+    <rect width="1200" height="264" fill="#f6f5f1"/>
+    <path d="M488 0h712v264H488z" fill="url(#paper)"/>
+    <text x="61" y="155" fill="#191b19" font-family="Georgia, 'Times New Roman', serif" font-size="144" font-weight="bold" letter-spacing="-7">Relay</text>
+    <text x="70" y="220" fill="#175851" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', monospace" font-size="19" font-weight="bold" letter-spacing="2.6">LOCAL-FIRST PERSONAL AGENT</text>
+    <g fill="none" stroke="#175851">
+      <ellipse cx="833" cy="142" rx="260" ry="80" opacity=".2" transform="rotate(-13 833 142)"/>
+      <ellipse cx="833" cy="142" rx="196" ry="113" opacity=".23" stroke-dasharray="3 6" transform="rotate(19 833 142)"/>
+      <path d="M471 132h63c94 0 93 80 176 80 86 0 125-149 231-149 67 0 85 64 150 64h135" stroke-width="2.5" stroke-linecap="round"/>
+    </g>
+    <g fill="#175851">
+      <circle cx="471" cy="132" r="5"/>
+      <circle cx="729" cy="210" r="5"/>
+      <circle cx="992" cy="77" r="5"/>
+    </g>
+    <g stroke="#175851" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round">
+      <g transform="translate(579 144) rotate(-9)">
+        <rect x="-30" y="-37" width="60" height="74" rx="8" fill="#fff"/>
+        <path d="M-15-17h28m-28 15h28m-28 15h16" fill="none"/>
+      </g>
+      <g transform="translate(708 63)">
+        <circle r="29" fill="#e1efea"/>
+        <path d="M0-16V0l12 7" fill="none"/>
+      </g>
+      <g transform="translate(1066 125) rotate(9)">
+        <rect x="-39" y="-33" width="78" height="70" rx="10" fill="#fff"/>
+        <path d="M-38-12h76M-20-41v16m40-16v16"/>
+        <path d="M-22 2h3m15 0h3m15 0h3m-39 16h3m15 0h3"/>
+        <circle cx="17" cy="18" r="6" fill="#cf5a21" stroke="none"/>
+      </g>
+    </g>
+    <ellipse cx="843" cy="226" rx="52" ry="6" fill="#232521" opacity=".09"/>
+    <g transform="translate(838 128) rotate(-7) scale(2.97) translate(-32 -32)">
+      <circle cx="32" cy="6.5" r="12" fill="url(#glow)"/>
+      <circle cx="32" cy="6.5" r="3.2" fill="#cf5a21"/>
+      <path d="M32 14C48.5 14 54 21.5 54 36.5S47.5 58 32 58 10 51.5 10 36.5 15.5 14 32 14Z" fill="url(#ink)"/>
+      <path d="M32 15.5C46 15.5 51.5 21.5 51.5 34.5 51.5 24 45 18.5 32 18.5 19 18.5 12.5 24 12.5 34.5 12.5 21.5 18 15.5 32 15.5Z" fill="#fff" opacity=".12"/>
+      <ellipse cx="22.5" cy="23.5" rx="6.5" ry="2.6" fill="#fff" opacity=".15" transform="rotate(-18 22.5 23.5)"/>
+      <rect x="21.5" y="30" width="5.2" height="11.2" rx="2.6" fill="#faf8f3"/>
+      <rect x="37.3" y="30" width="5.2" height="11.2" rx="2.6" fill="#faf8f3"/>
+    </g>
+  </g>
+</svg>
